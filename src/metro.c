@@ -2,10 +2,12 @@
  * metro.c - proces startowy symulacji.
  *
  * Sprawdza parametry, uruchamia procesy ról przez fork() + exec(), czeka na ich
- * zakończenie i raportuje wynik. Tworzenie i usuwanie IPC dojdzie w kolejnym etapie.
+ * zakończenie i raportuje wynik. Tworzy struktury IPC przed uruchomieniem ról
+ * i usuwa je po ich zakończeniu (także po błędzie krytycznym).
  */
 #include "common.h"
 #include "errors.h"
+#include "ipc.h"
 #include "log.h"
 #include "params.h"
 
@@ -20,6 +22,15 @@
 
 /* Katalog z programami ról (ten sam, w którym leży metro) */
 static char bin_dir[PATH_MAX];
+
+/* Struktury IPC symulacji (globalne, bo sprząta je funkcja wywoływana przy błędzie) */
+static ipc_t ipc = { .shm_id = -1, .sem_id = -1, .kasa_q = -1, .train_q = -1, .station = NULL };
+
+/* Sprzątanie po błędzie krytycznym: usuwa struktury IPC */
+static void cleanup_ipc(void)
+{
+    ipc_remove(&ipc);
+}
 
 /* Ustala katalog programów na podstawie ścieżki uruchomienia */
 static void resolve_bin_dir(const char *argv0)
@@ -91,6 +102,11 @@ int main(int argc, char *argv[])
             params.trip_a.max, params.trip_b.min, params.trip_b.max, params.cashiers,
             params.passengers, params.seed, params.passenger_slots);
 
+    ipc_create(&ipc);
+    error_set_cleanup(cleanup_ipc);
+    log_msg("struktury IPC utworzone: shm=%d sem=%d kolejki=%d,%d", ipc.shm_id, ipc.sem_id,
+            ipc.kasa_q, ipc.train_q);
+
     /* Przy błędzie fork() nie uruchamiamy kolejnych ról, ale czekamy na już działające */
     if (spawn("zawiadowca", NULL) > 0) children++;
     else failed++;
@@ -128,6 +144,11 @@ int main(int argc, char *argv[])
             log_msg("proces %d zakończył się z kodem %d", (int)pid, WEXITSTATUS(status));
         }
     }
+
+    /* Wszystkie role zakończone - nikt już nie korzysta z IPC */
+    error_set_cleanup(NULL);
+    ipc_remove(&ipc);
+    log_msg("struktury IPC usunięte");
 
     log_msg("koniec symulacji, procesy zakończone z błędem: %d", failed);
     log_close();

@@ -72,8 +72,8 @@ metro (proces startowy)
 
 | Mechanizm | Zastosowanie |
 |---|---|
-| Pamięć dzielona | stan peronu: pociąg na stacji, kierunek, liczba pasażerów i rowerów, długości kolejek do wejść, flaga zamknięcia stacji |
-| Semafory | wyłączny dostęp do stanu peronu, trzy wejścia do pociągu (po jednej osobie), jeden pociąg na peronie |
+| Pamięć dzielona | stan peronu: pociąg na stacji, kierunek, liczba pasażerów i rowerów, długości kolejek do wejść, flaga zamknięcia stacji, PID zawiadowcy |
+| Semafory | wyłączny dostęp do stanu peronu, trzy wejścia do pociągu (po jednej osobie), jeden pociąg na peronie, bramka wsiadania otwierana przez maszynistę |
 | Kolejki komunikatów | zakup biletu w kasie; kontrola biletu przez maszynistę (VIP-y obsługiwane w pierwszej kolejności dzięki priorytetowi typu komunikatu) |
 | Sygnały | `SIGUSR1`, `SIGUSR2` (polecenia zawiadowcy), `SIGINT`/`SIGTERM` (zakończenie), `SIGCHLD` (sprzątanie procesów potomnych) |
 | Wątki | dziecko pod opieką dorosłego |
@@ -96,7 +96,7 @@ Makefile
 
 - [x] Opis zadania i testów
 - [x] Szkielet projektu, obsługa błędów, logowanie, walidacja parametrów
-- [ ] Struktury IPC i uruchamianie procesów
+- [x] Struktury IPC i uruchamianie procesów
 - [ ] Kasa i bilety
 - [ ] Wsiadanie przez trzy wejścia, limity P i R
 - [ ] Cykl pociągów i kierunki A/B

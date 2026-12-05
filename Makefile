@@ -13,7 +13,7 @@ BIN_DIR := bin
 PROGRAMS := metro zawiadowca kasa maszynista generator pasazer
 
 # Moduły wspólne linkowane do każdego programu
-COMMON := errors log params
+COMMON := errors log params ipc
 
 COMMON_OBJS := $(COMMON:%=$(OBJ_DIR)/%.o)
 BINS        := $(PROGRAMS:%=$(BIN_DIR)/%)
