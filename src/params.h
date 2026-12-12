@@ -4,7 +4,7 @@
 #ifndef METRO_PARAMS_H
 #define METRO_PARAMS_H
 
-/* Górne granice liczby pociągów i kas (potrzebne też w metro do tablicy PID-ów ról) */
+/* Górne granice liczby pociągów i kas */
 #define PARAM_MAX_TRAINS   10
 #define PARAM_MAX_CASHIERS 10
 
