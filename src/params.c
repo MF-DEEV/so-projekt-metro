@@ -19,9 +19,7 @@
 
 /* Granice parametrów (opisane w docs/ i README) */
 #define MAX_CAPACITY   1000
-#define MAX_TRAINS     10
 #define MAX_SECONDS    3600
-#define MAX_CASHIERS   10
 #define MAX_PASSENGERS 100000
 
 /* Gdy system nie ogranicza liczby procesów, przyjmujemy rozsądny pułap */
@@ -42,7 +40,7 @@ void params_usage(const char *prog)
             "  -M  łączna liczba pasażerów, 1-%d (domyślnie 300)\n"
             "  -s  ziarno losowania, 0-%d (domyślnie czas systemowy)\n"
             "Bez -R przy P < 4 liczba miejsc na rowery jest równa P.\n",
-            prog, MAX_CAPACITY, MAX_TRAINS, MAX_SECONDS, MAX_SECONDS, MAX_SECONDS, MAX_CASHIERS,
+            prog, MAX_CAPACITY, PARAM_MAX_TRAINS, MAX_SECONDS, MAX_SECONDS, MAX_SECONDS, PARAM_MAX_CASHIERS,
             MAX_PASSENGERS, INT_MAX);
 }
 
@@ -193,11 +191,11 @@ int params_parse(int argc, char *argv[], params_t *out)
         switch (opt) {
         case 'P': rc = parse_int(optarg, "-P (pojemność)", 1, MAX_CAPACITY, &out->capacity); break;
         case 'R': rc = parse_int(optarg, "-R (rowery)", 0, MAX_CAPACITY, &out->bikes); bikes_given = 1; break;
-        case 'N': rc = parse_int(optarg, "-N (pociągi)", 1, MAX_TRAINS, &out->trains); break;
+        case 'N': rc = parse_int(optarg, "-N (pociągi)", 1, PARAM_MAX_TRAINS, &out->trains); break;
         case 'T': rc = parse_int(optarg, "-T (postój)", 1, MAX_SECONDS, &out->stop_time); break;
         case 'A': rc = parse_range(optarg, "-A (kurs A)", &out->trip_a); break;
         case 'B': rc = parse_range(optarg, "-B (kurs B)", &out->trip_b); break;
-        case 'K': rc = parse_int(optarg, "-K (kasy)", 1, MAX_CASHIERS, &out->cashiers); break;
+        case 'K': rc = parse_int(optarg, "-K (kasy)", 1, PARAM_MAX_CASHIERS, &out->cashiers); break;
         case 'M': rc = parse_int(optarg, "-M (pasażerowie)", 1, MAX_PASSENGERS, &out->passengers); break;
         case 's':
             rc = parse_int(optarg, "-s (ziarno)", 0, INT_MAX, &seed);
