@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/msg.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -85,6 +86,24 @@ static void cleanup_ipc(void)
     ipc_remove(&ipc);
 }
 
+/* Wysyła kasom polecenie końca (odbiorą je po obsłużeniu zgłoszeń) */
+static void stop_cashiers(int cashiers)
+{
+    kasa_request_t msg = { .mtype = KASA_MSG_STOP };
+
+    int sent = 0;
+
+    /* Po Ctrl+C kasy i tak dostają SIGTERM */
+    while (sent < cashiers && stop_signal == 0) {
+        if (msgsnd(ipc.kasa_q, &msg, MSG_SIZE(kasa_request_t), 0) == 0) {
+            sent++;
+        } else if (errno != EINTR) {
+            error_report(ERR_WARN, "msgsnd koniec kasy");
+            return;
+        }
+    }
+}
+
 /* Ustala katalog programów */
 static void resolve_bin_dir(const char *argv0)
 {
@@ -137,6 +156,8 @@ int main(int argc, char *argv[])
     char id[16];
     int children = 0;
     int failed = 0;
+    int cashiers = 0;
+    pid_t generator = -1;
 
     error_set_role("metro");
     switch (params_parse(argc, argv, &params)) {
@@ -164,8 +185,12 @@ int main(int argc, char *argv[])
     else failed++;
     for (int i = 0; i < params.cashiers && failed == 0 && stop_signal == 0; i++) {
         snprintf(id, sizeof(id), "%d", i + 1);
-        if (spawn("kasa", (char *const[]){id, NULL}) > 0) children++;
-        else failed++;
+        if (spawn("kasa", (char *const[]){id, NULL}) > 0) {
+            children++;
+            cashiers++;
+        } else {
+            failed++;
+        }
     }
     for (int i = 0; i < params.trains && failed == 0 && stop_signal == 0; i++) {
         snprintf(id, sizeof(id), "%d", i + 1);
@@ -173,9 +198,12 @@ int main(int argc, char *argv[])
         else failed++;
     }
     if (failed == 0 && stop_signal == 0) {
-        if (spawn("generator", NULL) > 0) children++;
+        generator = spawn("generator", NULL);
+        if (generator > 0) children++;
         else failed++;
     }
+    /* Bez generatora nikt nie przyjdzie do kasy */
+    if (generator <= 0) stop_cashiers(cashiers);
 
     /* Czekamy na role (blokująco) */
     while (children > 0) {
@@ -189,6 +217,7 @@ int main(int argc, char *argv[])
         }
         children--;
         forget_child(pid);
+        if (pid == generator) stop_cashiers(cashiers);
         if (WIFSIGNALED(status) && stop_signal != 0 &&
             (WTERMSIG(status) == SIGTERM || WTERMSIG(status) == SIGINT)) {
             /* zakończenie na żądanie to nie błąd */

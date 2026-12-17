@@ -27,6 +27,9 @@ void log_init(const char *path, const char *role, log_color_t color);
 /* Zapisuje wpis do pliku i wypisuje go na terminal */
 void log_msg(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
+/* Zapisuje wpis w tym samym formacie do innego pliku (np. rejestru kasy) */
+void log_to_fd(int fd, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+
 /* Zamyka plik logu */
 void log_close(void);
 

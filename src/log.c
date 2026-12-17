@@ -86,23 +86,33 @@ static void trim_utf8(char *text)
     memcpy(text + len, "...", 4);
 }
 
-void log_msg(const char *fmt, ...)
+/* Składa linię "[czas] [rola PID] treść\n"; zwraca jej długość albo -1 */
+static int format_line(char *line, size_t size, const char *fmt, va_list ap)
 {
     char now[32];
     char text[LOG_LINE_MAX];
+    int len;
+
+    format_time(now, sizeof(now));
+    len = vsnprintf(text, sizeof(text), fmt, ap);
+    if (len >= (int)sizeof(text)) trim_utf8(text);
+
+    len = snprintf(line, size, "[%s] [%-10s %6d] %s\n", now, log_role, (int)getpid(), text);
+    if (len < 0) return -1;
+    if ((size_t)len >= size) len = (int)size - 1;
+    return len;
+}
+
+void log_msg(const char *fmt, ...)
+{
     char line[LOG_LINE_MAX + 64];
     va_list ap;
     int len;
 
-    format_time(now, sizeof(now));
     va_start(ap, fmt);
-    len = vsnprintf(text, sizeof(text), fmt, ap);
+    len = format_line(line, sizeof(line), fmt, ap);
     va_end(ap);
-    if (len >= (int)sizeof(text)) trim_utf8(text);
-
-    len = snprintf(line, sizeof(line), "[%s] [%-10s %6d] %s\n", now, log_role, (int)getpid(), text);
     if (len < 0) return;
-    if ((size_t)len >= sizeof(line)) len = (int)sizeof(line) - 1;
 
     if (log_fd != -1 && write(log_fd, line, (size_t)len) == -1)
         error_report(ERR_WARN, "write log");
@@ -112,6 +122,20 @@ void log_msg(const char *fmt, ...)
     else
         fputs(line, stdout);
     fflush(stdout);
+}
+
+void log_to_fd(int fd, const char *fmt, ...)
+{
+    char line[LOG_LINE_MAX + 64];
+    va_list ap;
+    int len;
+
+    va_start(ap, fmt);
+    len = format_line(line, sizeof(line), fmt, ap);
+    va_end(ap);
+    if (len < 0) return;
+
+    if (write(fd, line, (size_t)len) == -1) error_report(ERR_WARN, "write rejestr");
 }
 
 void log_close(void)

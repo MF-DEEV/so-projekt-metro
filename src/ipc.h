@@ -34,7 +34,35 @@ typedef struct {
     int queue_len[ENTRANCES];       /* liczba osób czekających przy każdym wejściu */
     bool closed;                    /* dworzec zamknięty (sygnał 2) */
     pid_t dispatcher_pid;           /* PID zawiadowcy, cel poleceń kill */
+    int last_ticket;                /* numer ostatniego biletu wydanego przez kasy */
 } station_t;
+
+/* Typy komunikatów do kasy; odpowiedź ma mtype = PID pasażera (zawsze > 2) */
+enum {
+    KASA_MSG_REQUEST = 1,           /* zakup biletu albo rejestracja VIP-a */
+    KASA_MSG_STOP = 2               /* koniec pracy, odbierany po wszystkich zgłoszeniach */
+};
+
+/* Zgłoszenie pasażera do kasy */
+typedef struct {
+    long mtype;                     /* KASA_MSG_REQUEST albo KASA_MSG_STOP */
+    pid_t pid;                      /* PID pasażera, na niego przychodzi odpowiedź */
+    pid_t child_tid;                /* TID dziecka pod opieką (0 = bez dziecka) */
+    direction_t direction;          /* kierunek, na który potrzebny jest bilet */
+    bool vip;                       /* VIP ma bilet, kasa go tylko rejestruje */
+} kasa_request_t;
+
+/* Odpowiedź kasy: bilet dla pasażera (i dziecka) */
+typedef struct {
+    long mtype;                     /* PID pasażera */
+    int ticket;                     /* numer biletu nadany przez kasę */
+    int cashier;                    /* numer stanowiska */
+    direction_t direction;          /* kierunek z biletu */
+    int people;                     /* osoby na bilecie: 1 albo 2 z dzieckiem */
+} kasa_reply_t;
+
+/* Rozmiar treści komunikatu dla msgsnd/msgrcv (bez pola mtype) */
+#define MSG_SIZE(type) (sizeof(type) - sizeof(long))
 
 /* Identyfikatory struktur IPC jednej symulacji */
 typedef struct {
