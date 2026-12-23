@@ -69,7 +69,8 @@ symulacji (logi) zapisać w pliku (plikach) tekstowym.
 8. **Bilet** zawiera kierunek i identyfikator nadany przez kasę. Maszynista sprawdza bilet przy
    wejściu; pasażer bez ważnego biletu na dany kierunek nie wsiada.
 9. **Limit procesów.** Generator pilnuje, by jednocześnie istniało tylko tylu pasażerów, ilu
-   mieści się w limicie procesów użytkownika (na torusie 100). Gdy limit jest osiągnięty,
+   mieści się w limicie procesów użytkownika, ale nie więcej niż 500 (tyle zgłoszeń na pewno
+   zmieści się w kolejce komunikatów kasy). Gdy limit jest osiągnięty,
    generator czeka w `wait()` na zakończenie któregoś pasażera.
 10. **Koniec symulacji.** Bez sygnału 2 pociągi kończą pracę, gdy generator utworzył już
     wszystkich pasażerów, a każdy z nich został przewieziony. Po sygnale 2 nikt nie wsiada,

@@ -46,7 +46,8 @@ Uruchomienie z własnymi parametrami:
 
 Gdy `-R` nie zostanie podane, a `P < 4`, liczba miejsc na rowery jest równa `P`.
 `./bin/metro -h` wypisuje pomoc. Wszystkie wartości są sprawdzane przed startem. Program sprawdza też, czy łączna liczba
-procesów zmieści się w limicie użytkownika (`ulimit -u`; na torusie wynosi on 100).
+procesów zmieści się w limicie użytkownika (`ulimit -u`). Jednocześnie działa najwyżej 500 pasażerów,
+żeby ich zgłoszenia zawsze mieściły się w kolejce komunikatów kasy.
 
 ### Sterowanie w trakcie symulacji
 
@@ -98,7 +99,7 @@ Makefile
 - [x] Szkielet projektu, obsługa błędów, logowanie, walidacja parametrów
 - [x] Struktury IPC i uruchamianie procesów
 - [x] Kasa: sprzedaż biletów i rejestr wejść
-- [ ] Pasażerowie i generator z pulą procesów
+- [x] Generator z pulą procesów, pasażerowie kupują bilety
 - [ ] Wsiadanie przez trzy wejścia, limity P i R
 - [ ] Cykl pociągów i kierunki A/B
 - [ ] VIP-y, dzieci pod opieką

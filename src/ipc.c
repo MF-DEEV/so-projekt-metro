@@ -28,11 +28,7 @@ union ipc_semun {
     unsigned short *array;
 };
 
-/*
- * Wyznacza ścieżkę programu metro (ten sam katalog co bieżący program),
- * używaną jako plik bazowy dla ftok().
- */
-static void key_path(char *buf, size_t size)
+void program_path(const char *name, char *buf, size_t size)
 {
     char exe[PATH_MAX];
     ssize_t len = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
@@ -42,7 +38,7 @@ static void key_path(char *buf, size_t size)
     exe[len] = '\0';
     slash = strrchr(exe, '/');
     if (slash != NULL) *slash = '\0';
-    snprintf(buf, size, "%s/metro", exe);
+    snprintf(buf, size, "%s/%s", exe, name);
 }
 
 /* Tworzy klucz IPC dla danego identyfikatora projektu */
@@ -51,7 +47,7 @@ static key_t make_key(int proj)
     char path[PATH_MAX + 16];
     key_t key;
 
-    key_path(path, sizeof(path));
+    program_path("metro", path, sizeof(path));
     key = ftok(path, proj);
     if (key == (key_t)-1) error_report(ERR_FATAL, "ftok");
     return key;

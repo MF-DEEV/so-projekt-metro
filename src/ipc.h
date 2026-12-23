@@ -73,6 +73,9 @@ typedef struct {
     station_t *station;             /* stan peronu dołączony do przestrzeni procesu */
 } ipc_t;
 
+/* Ścieżka programu name z katalogu bieżącego programu (metro to plik bazowy dla ftok) */
+void program_path(const char *name, char *buf, size_t size);
+
 /*
  * Tworzy wszystkie struktury IPC z prawami PERM_OWNER i ustawia wartości
  * początkowe semaforów. Gdy struktury z poprzedniego uruchomienia nadal

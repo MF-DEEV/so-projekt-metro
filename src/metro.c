@@ -198,7 +198,12 @@ int main(int argc, char *argv[])
         else failed++;
     }
     if (failed == 0 && stop_signal == 0) {
-        generator = spawn("generator", NULL);
+        char total[16], slots[16], seed[16];
+
+        snprintf(total, sizeof(total), "%d", params.passengers);
+        snprintf(slots, sizeof(slots), "%d", params.passenger_slots);
+        snprintf(seed, sizeof(seed), "%u", params.seed);
+        generator = spawn("generator", (char *const[]){total, slots, seed, NULL});
         if (generator > 0) children++;
         else failed++;
     }

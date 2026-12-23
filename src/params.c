@@ -44,8 +44,7 @@ void params_usage(const char *prog)
             MAX_PASSENGERS, INT_MAX);
 }
 
-/* Zamienia tekst na liczbę całkowitą z zakresu [min, max]; -1 przy błędzie */
-static int parse_int(const char *text, const char *name, int min, int max, int *out)
+int parse_int(const char *text, const char *name, int min, int max, int *out)
 {
     char *end;
     long value;
@@ -161,7 +160,7 @@ static int check_process_limit(params_t *out)
                       limit, used, fixed, PROCESS_RESERVE);
         return -1;
     }
-    out->passenger_slots = available > INT_MAX ? INT_MAX : (int)available;
+    out->passenger_slots = available > PARAM_MAX_SLOTS ? PARAM_MAX_SLOTS : (int)available;
     return 0;
 }
 

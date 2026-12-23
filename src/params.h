@@ -8,6 +8,9 @@
 #define PARAM_MAX_TRAINS   10
 #define PARAM_MAX_CASHIERS 10
 
+/* Najwięcej pasażerów naraz: ich komunikaty muszą się zmieścić w kolejce kasy (16 KB) */
+#define PARAM_MAX_SLOTS 500
+
 /* Zakres czasu kursu w jednym kierunku (sekundy) */
 typedef struct {
     int min;
@@ -36,6 +39,9 @@ typedef struct {
  * pomocy, -1 gdy dane są niepoprawne (komunikat jest już wypisany).
  */
 int params_parse(int argc, char *argv[], params_t *out);
+
+/* Zamienia tekst na liczbę całkowitą z zakresu [min, max]; -1 przy błędzie */
+int parse_int(const char *text, const char *name, int min, int max, int *out);
 
 /* Wypisuje sposób użycia programu */
 void params_usage(const char *prog);
