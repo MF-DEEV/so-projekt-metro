@@ -45,6 +45,7 @@ Uruchomienie z własnymi parametrami:
 | `-s` | ziarno generatora liczb losowych (powtarzalne przebiegi) | czas systemowy |
 
 Gdy `-R` nie zostanie podane, a `P < 4`, liczba miejsc na rowery jest równa `P`.
+Przy `-R 0` pasażerowie z rowerami nie przychodzą na stację.
 `./bin/metro -h` wypisuje pomoc. Wszystkie wartości są sprawdzane przed startem. Program sprawdza też, czy łączna liczba
 procesów zmieści się w limicie użytkownika (`ulimit -u`). Jednocześnie działa najwyżej 500 pasażerów,
 żeby ich zgłoszenia zawsze mieściły się w kolejce komunikatów kasy.
@@ -74,7 +75,7 @@ metro (proces startowy)
 | Mechanizm | Zastosowanie |
 |---|---|
 | Pamięć dzielona | stan peronu: pociąg na stacji, kierunek, liczba pasażerów i rowerów, długości kolejek do wejść, flaga zamknięcia stacji, PID zawiadowcy, licznik biletów wspólny dla kas |
-| Semafory | wyłączny dostęp do stanu peronu, trzy wejścia do pociągu (po jednej osobie), jeden pociąg na peronie, bramka wsiadania otwierana przez maszynistę |
+| Semafory | wyłączny dostęp do stanu peronu, trzy wejścia do pociągu (po jednej osobie), jeden pociąg na peronie, wolne miejsca dla pasażerów i rowerów (osobno dla każdego kierunku), licznik biletów czekających na kontrolę, na którym maszynista czeka najwyżej do odjazdu (`semtimedop`) |
 | Kolejki komunikatów | zakup biletu w kasie (odpowiedź z typem = PID pasażera, polecenie końca dla kas odbierane dopiero po wszystkich zgłoszeniach); kontrola biletu przez maszynistę (VIP-y obsługiwane w pierwszej kolejności dzięki priorytetowi typu komunikatu) |
 | Sygnały | `SIGUSR1`, `SIGUSR2` (polecenia zawiadowcy), `SIGINT`/`SIGTERM` (zakończenie), `SIGCHLD` (sprzątanie procesów potomnych) |
 | Wątki | dziecko pod opieką dorosłego |
@@ -100,7 +101,7 @@ Makefile
 - [x] Struktury IPC i uruchamianie procesów
 - [x] Kasa: sprzedaż biletów i rejestr wejść
 - [x] Generator z pulą procesów, pasażerowie kupują bilety
-- [ ] Wsiadanie przez trzy wejścia, limity P i R
+- [x] Wsiadanie przez trzy wejścia, limity P i R
 - [ ] Cykl pociągów i kierunki A/B
 - [ ] VIP-y, dzieci pod opieką
 - [ ] Sygnały 1 i 2, łagodne zamknięcie

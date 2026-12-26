@@ -14,19 +14,22 @@
 
 #include <stdbool.h>
 #include <sys/types.h>
+#include <time.h>
 
 /* Numery semaforów w zestawie */
 enum {
     SEM_STATE = 0,                  /* wyłączny dostęp do stanu peronu (mutex) */
     SEM_ENTRANCE,                   /* wejścia 1-3: SEM_ENTRANCE + nr wejścia (0..2) */
     SEM_TRACK = SEM_ENTRANCE + ENTRANCES, /* tor przy peronie: jeden pociąg naraz */
-    SEM_BOARDING,                   /* bramka wsiadania otwierana przez maszynistę */
+    SEM_SEATS,                      /* wolne miejsca w pociągu: SEM_SEATS + kierunek */
+    SEM_BIKES = SEM_SEATS + 2,      /* wolne miejsca na rowery: SEM_BIKES + kierunek */
+    SEM_TICKETS = SEM_BIKES + 2,    /* bilety czekające na kontrolę maszynisty */
     SEM_COUNT
 };
 
 /* Stan peronu w pamięci dzielonej (zmiany tylko pod semaforem SEM_STATE) */
 typedef struct {
-    bool train_present;             /* czy pociąg stoi przy peronie */
+    bool train_present;             /* pociąg stoi przy peronie i wpuszcza pasażerów */
     int train_id;                   /* numer pociągu przy peronie (od 1) */
     direction_t direction;          /* kierunek pociągu przy peronie */
     int passengers;                 /* pasażerowie w pociągu (limit P) */
@@ -35,6 +38,7 @@ typedef struct {
     bool closed;                    /* dworzec zamknięty (sygnał 2) */
     pid_t dispatcher_pid;           /* PID zawiadowcy, cel poleceń kill */
     int last_ticket;                /* numer ostatniego biletu wydanego przez kasy */
+    bool finished;                  /* nie ma już pasażerów, pociągi kończą pracę */
 } station_t;
 
 /* Typy komunikatów do kasy; odpowiedź ma mtype = PID pasażera (zawsze > 2) */
@@ -60,6 +64,36 @@ typedef struct {
     direction_t direction;          /* kierunek z biletu */
     int people;                     /* osoby na bilecie: 1 albo 2 z dzieckiem */
 } kasa_reply_t;
+
+/* Typy komunikatów do maszynisty (niższy typ jest obsługiwany wcześniej) */
+enum {
+    TRAIN_MSG_VIP = 1,
+    TRAIN_MSG_NORMAL = 2
+};
+
+/* Bilet okazany maszyniście w wejściu do pociągu */
+typedef struct {
+    long mtype;                     /* TRAIN_MSG_VIP albo TRAIN_MSG_NORMAL */
+    pid_t pid;                      /* PID pasażera */
+    int ticket;                     /* numer biletu z kasy */
+    direction_t direction;          /* kierunek z biletu */
+    int entrance;                   /* wejście, w którym stoi pasażer (0..2) */
+    bool bike;                      /* pasażer z rowerem */
+} train_request_t;
+
+/* Decyzja maszynisty */
+typedef enum {
+    BOARD_OK,
+    BOARD_FULL,                     /* brak miejsc, pasażer czeka na kolejny pociąg */
+    BOARD_BAD_TICKET
+} board_result_t;
+
+/* Odpowiedź maszynisty */
+typedef struct {
+    long mtype;                     /* PID pasażera */
+    board_result_t result;
+    int train_id;
+} train_reply_t;
 
 /* Rozmiar treści komunikatu dla msgsnd/msgrcv (bez pola mtype) */
 #define MSG_SIZE(type) (sizeof(type) - sizeof(long))
@@ -94,8 +128,8 @@ void ipc_detach(ipc_t *ipc);
 void ipc_remove(ipc_t *ipc);
 
 /*
- * Zmienia wartość semafora num o delta (semop z SEM_UNDO dla mutexu stanu,
- * żeby nagłe zakończenie procesu nie zostawiło go zamkniętego).
+ * Zmienia wartość semafora num o delta (semop z SEM_UNDO dla mutexu stanu, wejść
+ * i toru, żeby nagłe zakończenie procesu nie zostawiło ich zamkniętych).
  * Zwraca 0 przy sukcesie i -1, gdy operacja się nie wykonała; errno mówi dlaczego:
  *   EINTR         - czekanie przerwał sygnał (np. polecenie zawiadowcy), wywołujący
  *                   sprawdza swoje flagi i zwykle ponawia operację,
@@ -107,5 +141,17 @@ int ipc_sem_op(const ipc_t *ipc, int num, int delta);
 /* Skróty dla zajęcia i zwolnienia semafora */
 #define ipc_sem_wait(ipc, num) ipc_sem_op((ipc), (num), -1)
 #define ipc_sem_post(ipc, num) ipc_sem_op((ipc), (num), +1)
+
+/* Zajmuje semafor mimo przerwań sygnałami; -1 gdy struktury zostały usunięte */
+int ipc_sem_take(const ipc_t *ipc, int num);
+
+/* Zajmuje semafor najpóźniej do deadline (CLOCK_MONOTONIC); -1 i EAGAIN po czasie */
+int ipc_sem_take_until(const ipc_t *ipc, int num, const struct timespec *deadline);
+
+/* Czeka na miejsce w pociągu (i na rower) w danym kierunku; -1 gdy IPC usunięto */
+int ipc_take_seat(const ipc_t *ipc, direction_t direction, bool bike);
+
+/* Ustawia wartość semafora */
+void ipc_sem_set(const ipc_t *ipc, int num, int value);
 
 #endif /* METRO_IPC_H */

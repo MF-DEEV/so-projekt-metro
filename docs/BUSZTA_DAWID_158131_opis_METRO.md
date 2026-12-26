@@ -95,6 +95,7 @@ symulacji (logi) zapisać w pliku (plikach) tekstowym.
 | s | ziarno generatora liczb losowych | 0-2147483647 |
 
 Gdy R nie zostanie podane, a P < 4, liczba miejsc na rowery jest równa P.
+Przy R = 0 pasażerowie z rowerami nie przychodzą na stację.
 Niepoprawne wartości powodują wyświetlenie komunikatu i zakończenie programu przed utworzeniem
 jakichkolwiek procesów i struktur IPC.
 

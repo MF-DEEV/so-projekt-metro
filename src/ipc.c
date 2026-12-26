@@ -106,11 +106,11 @@ void ipc_create(ipc_t *ipc)
     ipc->train_q = msgget(train_key, flags);
     if (ipc->train_q == -1) fail_create(ipc, "msgget pociąg");
 
-    /* Mutex, wejścia i tor otwarte (1), bramka wsiadania zamknięta (0) */
+    /* Mutex, wejścia i tor otwarte (1), miejsca i bilety 0, bo nie ma pociągu */
+    memset(init, 0, sizeof(init));
     init[SEM_STATE] = 1;
     for (int i = 0; i < ENTRANCES; i++) init[SEM_ENTRANCE + i] = 1;
     init[SEM_TRACK] = 1;
-    init[SEM_BOARDING] = 0;
     arg.array = init;
     if (semctl(ipc->sem_id, 0, SETALL, arg) == -1) fail_create(ipc, "semctl SETALL");
 
@@ -163,7 +163,7 @@ int ipc_sem_op(const ipc_t *ipc, int num, int delta)
     struct sembuf op = {
         .sem_num = (unsigned short)num,
         .sem_op = (short)delta,
-        .sem_flg = num == SEM_STATE ? SEM_UNDO : 0,
+        .sem_flg = num <= SEM_TRACK ? SEM_UNDO : 0,
     };
 
     if (semop(ipc->sem_id, &op, 1) == 0) return 0;
@@ -171,4 +171,56 @@ int ipc_sem_op(const ipc_t *ipc, int num, int delta)
     if (errno == EINTR || errno == EIDRM || errno == EINVAL) return -1;
     error_report(ERR_FATAL, "semop");
     return -1;
+}
+
+int ipc_sem_take(const ipc_t *ipc, int num)
+{
+    while (ipc_sem_wait(ipc, num) == -1)
+        if (errno != EINTR) return -1;
+    return 0;
+}
+
+int ipc_sem_take_until(const ipc_t *ipc, int num, const struct timespec *deadline)
+{
+    struct sembuf op = { .sem_num = (unsigned short)num, .sem_op = -1 };
+    struct timespec now, left;
+
+    CHECK(clock_gettime(CLOCK_MONOTONIC, &now), "clock_gettime");
+    left.tv_sec = deadline->tv_sec - now.tv_sec;
+    left.tv_nsec = deadline->tv_nsec - now.tv_nsec;
+    if (left.tv_nsec < 0) {
+        left.tv_sec--;
+        left.tv_nsec += 1000000000L;
+    }
+    if (left.tv_sec < 0) {
+        errno = EAGAIN;
+        return -1;
+    }
+    if (semtimedop(ipc->sem_id, &op, 1, &left) == 0) return 0;
+    if (errno == EAGAIN || errno == EINTR || errno == EIDRM || errno == EINVAL) return -1;
+    error_report(ERR_FATAL, "semtimedop");
+    return -1;
+}
+
+int ipc_take_seat(const ipc_t *ipc, direction_t direction, bool bike)
+{
+    /* Jeden semop na oba semafory: rower nie blokuje miejsca, gdy sam się nie zmieści */
+    struct sembuf ops[2] = {
+        { .sem_num = (unsigned short)(SEM_SEATS + direction), .sem_op = -1 },
+        { .sem_num = (unsigned short)(SEM_BIKES + direction), .sem_op = -1 },
+    };
+
+    while (semop(ipc->sem_id, ops, bike ? 2 : 1) == -1) {
+        if (errno == EINTR) continue;
+        if (errno == EIDRM || errno == EINVAL) return -1;
+        error_report(ERR_FATAL, "semop miejsce");
+    }
+    return 0;
+}
+
+void ipc_sem_set(const ipc_t *ipc, int num, int value)
+{
+    union ipc_semun arg = { .val = value };
+
+    CHECK(semctl(ipc->sem_id, num, SETVAL, arg), "semctl SETVAL");
 }

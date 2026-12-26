@@ -104,6 +104,14 @@ static void stop_cashiers(int cashiers)
     }
 }
 
+/* Ogłasza pociągom, że nie ma już pasażerów */
+static void finish_trains(void)
+{
+    if (ipc_sem_take(&ipc, SEM_STATE) == -1) return;
+    ipc.station->finished = true;
+    ipc_sem_post(&ipc, SEM_STATE);
+}
+
 /* Ustala katalog programów */
 static void resolve_bin_dir(const char *argv0)
 {
@@ -153,7 +161,7 @@ static pid_t spawn(const char *program, char *const args[])
 int main(int argc, char *argv[])
 {
     params_t params;
-    char id[16];
+    char id[16], capacity[16], bikes[16], stop_time[16];
     int children = 0;
     int failed = 0;
     int cashiers = 0;
@@ -192,9 +200,12 @@ int main(int argc, char *argv[])
             failed++;
         }
     }
+    snprintf(capacity, sizeof(capacity), "%d", params.capacity);
+    snprintf(bikes, sizeof(bikes), "%d", params.bikes);
+    snprintf(stop_time, sizeof(stop_time), "%d", params.stop_time);
     for (int i = 0; i < params.trains && failed == 0 && stop_signal == 0; i++) {
         snprintf(id, sizeof(id), "%d", i + 1);
-        if (spawn("maszynista", (char *const[]){id, NULL}) > 0) children++;
+        if (spawn("maszynista", (char *const[]){id, capacity, bikes, stop_time, NULL}) > 0) children++;
         else failed++;
     }
     if (failed == 0 && stop_signal == 0) {
@@ -203,12 +214,15 @@ int main(int argc, char *argv[])
         snprintf(total, sizeof(total), "%d", params.passengers);
         snprintf(slots, sizeof(slots), "%d", params.passenger_slots);
         snprintf(seed, sizeof(seed), "%u", params.seed);
-        generator = spawn("generator", (char *const[]){total, slots, seed, NULL});
+        generator = spawn("generator", (char *const[]){total, slots, seed, bikes, NULL});
         if (generator > 0) children++;
         else failed++;
     }
-    /* Bez generatora nikt nie przyjdzie do kasy */
-    if (generator <= 0) stop_cashiers(cashiers);
+    /* Bez generatora nikt nie przyjdzie na stację */
+    if (generator <= 0) {
+        stop_cashiers(cashiers);
+        finish_trains();
+    }
 
     /* Czekamy na role (blokująco) */
     while (children > 0) {
@@ -222,7 +236,10 @@ int main(int argc, char *argv[])
         }
         children--;
         forget_child(pid);
-        if (pid == generator) stop_cashiers(cashiers);
+        if (pid == generator) {
+            stop_cashiers(cashiers);
+            finish_trains();
+        }
         if (WIFSIGNALED(status) && stop_signal != 0 &&
             (WTERMSIG(status) == SIGTERM || WTERMSIG(status) == SIGINT)) {
             /* zakończenie na żądanie to nie błąd */

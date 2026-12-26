@@ -18,6 +18,9 @@
 /* Największy odstęp między kolejnymi pasażerami [ms] */
 #define MAX_GAP_MS 20
 
+/* Udział pasażerów z rowerem [%] */
+#define BIKE_PERCENT 20
+
 /* Ustawiane po SIGTERM: nie tworzymy kolejnych pasażerów */
 static volatile sig_atomic_t stop = 0;
 
@@ -36,7 +39,7 @@ static void on_stop_signal(int sig)
 }
 
 /* Tworzy pasażera (SIGTERM wstrzymany na czas fork); 0 po SIGTERM, -1 przy błędzie */
-static pid_t spawn_passenger(const char *path, const char *direction)
+static pid_t spawn_passenger(const char *path, const char *direction, const char *luggage)
 {
     sigset_t block, old;
     pid_t pid = 0;
@@ -50,7 +53,7 @@ static pid_t spawn_passenger(const char *path, const char *direction)
         if (pid == 0) {
             if (signal(SIGTERM, SIG_DFL) == SIG_ERR) error_report(ERR_WARN, "signal SIGTERM");
             if (sigprocmask(SIG_SETMASK, &old, NULL) == -1) error_report(ERR_WARN, "sigprocmask");
-            execl(path, "pasazer", direction, (char *)NULL);
+            execl(path, "pasazer", direction, luggage, (char *)NULL);
             error_report(ERR_WARN, path);
             _exit(EXIT_FAILURE);
         }
@@ -90,15 +93,16 @@ int main(int argc, char *argv[])
 {
     struct sigaction sa;
     char path[PATH_MAX + 16];
-    int total, slots, seed;
+    int total, slots, seed, bikes;
     int created = 0;
     pid_t pid;
 
     log_init(LOG_MAIN_FILE, "generator", COLOR_MAGENTA);
-    if (argc != 4) error_message(ERR_FATAL, "oczekiwano argumentów: pasażerowie miejsca ziarno");
+    if (argc != 5) error_message(ERR_FATAL, "oczekiwano argumentów: pasażerowie miejsca ziarno rowery");
     if (parse_int(argv[1], "pasażerowie", 1, INT_MAX, &total) == -1 ||
         parse_int(argv[2], "miejsca", 1, INT_MAX, &slots) == -1 ||
-        parse_int(argv[3], "ziarno", 0, INT_MAX, &seed) == -1)
+        parse_int(argv[3], "ziarno", 0, INT_MAX, &seed) == -1 ||
+        parse_int(argv[4], "rowery", 0, INT_MAX, &bikes) == -1)
         return EXIT_FAILURE;
     program_path("pasazer", path, sizeof(path));
     srand((unsigned int)seed);
@@ -112,12 +116,17 @@ int main(int argc, char *argv[])
     log_msg("start (pasażerowie: %d, jednocześnie najwyżej %d)", total, slots);
 
     while (created < total && !stop) {
+        const char *direction, *luggage;
+
         while (reap(WNOHANG)) { }
         if (alive >= slots) {
             reap(0);
             continue;
         }
-        pid = spawn_passenger(path, rand() % 2 == 0 ? "A" : "B");
+        direction = rand() % 2 == 0 ? "A" : "B";
+        /* Przy R = 0 rower nigdy by nie wsiadł, więc nikt z nim nie przychodzi */
+        luggage = rand() % 100 < BIKE_PERCENT && bikes > 0 ? "rower" : "bagaz";
+        pid = spawn_passenger(path, direction, luggage);
         if (pid == -1) {
             failed++;
             break;
