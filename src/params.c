@@ -30,6 +30,7 @@ void params_usage(const char *prog)
     fprintf(stderr,
             "Użycie: %s [-P pojemność] [-R rowery] [-N pociągi] [-T postój_s]\n"
             "          [-A min-max] [-B min-max] [-K kasy] [-M pasażerowie] [-s ziarno]\n"
+            "          [-r rowery_%%] [-v vip_promile]\n"
             "  -P  pojemność pociągu, 1-%d (domyślnie 20)\n"
             "  -R  miejsca na rowery, 0-P (domyślnie 4)\n"
             "  -N  liczba pociągów, 1-%d (domyślnie 3)\n"
@@ -39,6 +40,8 @@ void params_usage(const char *prog)
             "  -K  liczba stanowisk kasowych, 1-%d (domyślnie 2)\n"
             "  -M  łączna liczba pasażerów, 1-%d (domyślnie 300)\n"
             "  -s  ziarno losowania, 0-%d (domyślnie czas systemowy)\n"
+            "  -r  udział pasażerów z rowerem w procentach, 0-100 (domyślnie 20)\n"
+            "  -v  udział VIP-ów w promilach, 0-1000 (domyślnie 5, czyli 0,5%%)\n"
             "Bez -R przy P < 4 liczba miejsc na rowery jest równa P.\n",
             prog, MAX_CAPACITY, PARAM_MAX_TRAINS, MAX_SECONDS, MAX_SECONDS, MAX_SECONDS, PARAM_MAX_CASHIERS,
             MAX_PASSENGERS, INT_MAX);
@@ -179,11 +182,13 @@ int params_parse(int argc, char *argv[], params_t *out)
         .cashiers = 2,
         .passengers = 300,
         .seed = (unsigned int)time(NULL),
+        .bike_percent = 20,
+        .vip_permille = 5,
         .passenger_slots = 0,
     };
 
     opterr = 0;   /* komunikaty o błędnych opcjach wypisujemy sami */
-    while ((opt = getopt(argc, argv, "P:R:N:T:A:B:K:M:s:h")) != -1) {
+    while ((opt = getopt(argc, argv, "P:R:N:T:A:B:K:M:s:r:v:h")) != -1) {
         int rc = 0;
         int seed;
 
@@ -200,11 +205,13 @@ int params_parse(int argc, char *argv[], params_t *out)
             rc = parse_int(optarg, "-s (ziarno)", 0, INT_MAX, &seed);
             if (rc == 0) out->seed = (unsigned int)seed;
             break;
+        case 'r': rc = parse_int(optarg, "-r (udział rowerów)", 0, 100, &out->bike_percent); break;
+        case 'v': rc = parse_int(optarg, "-v (udział VIP-ów)", 0, 1000, &out->vip_permille); break;
         case 'h':
             params_usage(argv[0]);
             return PARAMS_HELP;
         default:
-            if (optopt != 0 && strchr("PRNTABKMs", optopt) != NULL)
+            if (optopt != 0 && strchr("PRNTABKMsrv", optopt) != NULL)
                 error_message(ERR_WARN, "opcja -%c wymaga wartości", optopt);
             else
                 error_message(ERR_WARN, "nieznana opcja -%c", optopt);

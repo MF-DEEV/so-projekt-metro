@@ -27,6 +27,8 @@ typedef struct {
     int cashiers;        /* K - liczba stanowisk kasowych */
     int passengers;      /* M - łączna liczba pasażerów */
     unsigned int seed;   /* ziarno losowania */
+    int bike_percent;    /* udział pasażerów z rowerem [%] */
+    int vip_permille;    /* udział VIP-ów [‰] */
     int passenger_slots; /* ilu pasażerów może istnieć jednocześnie (limit procesów) */
 } params_t;
 

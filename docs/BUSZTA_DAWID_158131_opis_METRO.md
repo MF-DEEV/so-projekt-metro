@@ -63,6 +63,7 @@ symulacji (logi) zapisać w pliku (plikach) tekstowym.
 6. **VIP** (ok. 0,5% pasażerów na każdy kierunek) ma bilet kupiony wcześniej, więc nie płaci
    i nie stoi w kolejce do kasy, ale kasa rejestruje go przy wejściu na dworzec (jak każdą
    wchodzącą osobę). Maszynista obsługuje VIP-a przed oczekującymi pasażerami.
+   VIP podróżuje z bagażem podręcznym (bez roweru).
 7. **Dziecko poniżej 8 lat** jest wątkiem w procesie opiekuna. Dorosły kupuje bilet także dla
    dziecka. Dziecko i opiekun wchodzą tym samym wejściem i wsiadają razem albo wcale (gdy
    w pociągu zostało tylko jedno wolne miejsce, oboje czekają na kolejny pociąg).
@@ -93,6 +94,8 @@ symulacji (logi) zapisać w pliku (plikach) tekstowym.
 | K | liczba stanowisk kasowych | 1-10 |
 | M | łączna liczba pasażerów | 1-100000 |
 | s | ziarno generatora liczb losowych | 0-2147483647 |
+| r | udział pasażerów z rowerem (%) | 0-100 |
+| v | udział VIP-ów (‰) | 0-1000 |
 
 Gdy R nie zostanie podane, a P < 4, liczba miejsc na rowery jest równa P.
 Przy R = 0 pasażerowie z rowerami nie przychodzą na stację.

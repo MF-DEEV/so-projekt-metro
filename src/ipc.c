@@ -164,7 +164,7 @@ int ipc_sem_op(const ipc_t *ipc, int num, int delta)
     struct sembuf op = {
         .sem_num = (unsigned short)num,
         .sem_op = (short)delta,
-        .sem_flg = num <= SEM_TRACK ? SEM_UNDO : 0,
+        .sem_flg = num < SEM_SEATS ? SEM_UNDO : 0,
     };
 
     if (semop(ipc->sem_id, &op, 1) == 0) return 0;
@@ -221,20 +221,49 @@ int ipc_sem_take_until(const ipc_t *ipc, int num, const struct timespec *deadlin
     return -1;
 }
 
-int ipc_take_seat(const ipc_t *ipc, direction_t direction, bool bike)
+/* Wykonuje kilka operacji naraz mimo przerwań sygnałami; -1 gdy IPC usunięto */
+static int sem_op_all(const ipc_t *ipc, struct sembuf *ops, size_t count, const char *where)
 {
-    /* Jeden semop na oba semafory: rower nie blokuje miejsca, gdy sam się nie zmieści */
-    struct sembuf ops[2] = {
-        { .sem_num = (unsigned short)(SEM_SEATS + direction), .sem_op = -1 },
-        { .sem_num = (unsigned short)(SEM_BIKES + direction), .sem_op = -1 },
-    };
-
-    while (semop(ipc->sem_id, ops, bike ? 2 : 1) == -1) {
+    while (semop(ipc->sem_id, ops, count) == -1) {
         if (errno == EINTR) continue;
         if (errno == EIDRM || errno == EINVAL) return -1;
-        error_report(ERR_FATAL, "semop miejsce");
+        error_report(ERR_FATAL, where);
     }
     return 0;
+}
+
+int ipc_take_seat(const ipc_t *ipc, direction_t direction, bool bike, bool vip)
+{
+    const unsigned short seats = (unsigned short)(SEM_SEATS + direction);
+    const unsigned short bikes = (unsigned short)(SEM_BIKES + direction);
+    const unsigned short vip_wait = (unsigned short)(SEM_VIP_WAIT + direction);
+    /* Zwykły pasażer rusza dopiero, gdy żaden VIP nie czeka (operacja 0) */
+    struct sembuf normal[] = {
+        { .sem_num = vip_wait, .sem_op = 0 },
+        { .sem_num = seats, .sem_op = -1 },
+        { .sem_num = bikes, .sem_op = -1 },
+    };
+    /* VIP z miejscem od razu dostaje też pierwszeństwo przy wejściu */
+    struct sembuf priority[] = {
+        { .sem_num = seats, .sem_op = -1 },
+        { .sem_num = vip_wait, .sem_op = -1, .sem_flg = SEM_UNDO },
+        { .sem_num = SEM_VIP_ENTRY, .sem_op = 1, .sem_flg = SEM_UNDO },
+        { .sem_num = bikes, .sem_op = -1 },
+    };
+
+    if (!vip) return sem_op_all(ipc, normal, bike ? 3 : 2, "semop miejsce");
+    if (ipc_sem_post(ipc, vip_wait) == -1) return -1;
+    return sem_op_all(ipc, priority, bike ? 4 : 3, "semop miejsce VIP");
+}
+
+int ipc_take_entrance(const ipc_t *ipc, int entrance, bool vip)
+{
+    struct sembuf ops[] = {
+        { .sem_num = (unsigned short)(SEM_ENTRANCE + entrance), .sem_op = -1, .sem_flg = SEM_UNDO },
+        { .sem_num = SEM_VIP_ENTRY, .sem_op = 0 },
+    };
+
+    return sem_op_all(ipc, ops, vip ? 1 : 2, "semop wejście");
 }
 
 void ipc_sem_set(const ipc_t *ipc, int num, int value)

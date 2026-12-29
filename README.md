@@ -43,6 +43,8 @@ Uruchomienie z własnymi parametrami:
 | `-K` | liczba stanowisk kasowych | 2 |
 | `-M` | łączna liczba pasażerów przychodzących na stację | 300 |
 | `-s` | ziarno generatora liczb losowych (powtarzalne przebiegi) | czas systemowy |
+| `-r` | udział pasażerów z rowerem, w procentach | 20 |
+| `-v` | udział VIP-ów, w promilach | 5 |
 
 Gdy `-R` nie zostanie podane, a `P < 4`, liczba miejsc na rowery jest równa `P`.
 Przy `-R 0` pasażerowie z rowerami nie przychodzą na stację.
@@ -75,8 +77,8 @@ metro (proces startowy)
 | Mechanizm | Zastosowanie |
 |---|---|
 | Pamięć dzielona | stan peronu: pociąg na stacji, kierunek, liczba pasażerów i rowerów, długości kolejek do wejść, pociąg czekający na ogłoszenie zawiadowcy, flaga zamknięcia stacji, PID zawiadowcy, licznik biletów wspólny dla kas |
-| Semafory | wyłączny dostęp do stanu peronu, trzy wejścia do pociągu (po jednej osobie), jeden pociąg na peronie, wolne miejsca dla pasażerów i rowerów (osobno dla każdego kierunku), licznik biletów czekających na kontrolę, na którym maszynista czeka najwyżej do odjazdu (`semtimedop`), ogłoszenie kierunku przez zawiadowcę przed wjazdem pociągu |
-| Kolejki komunikatów | zakup biletu w kasie (odpowiedź z typem = PID pasażera, polecenie końca dla kas odbierane dopiero po wszystkich zgłoszeniach); kontrola biletu przez maszynistę (VIP-y obsługiwane w pierwszej kolejności dzięki priorytetowi typu komunikatu) |
+| Semafory | wyłączny dostęp do stanu peronu, trzy wejścia do pociągu (po jednej osobie), jeden pociąg na peronie, wolne miejsca dla pasażerów i rowerów (osobno dla każdego kierunku), pierwszeństwo VIP-ów (zwykły pasażer czeka, aż licznik VIP-ów spadnie do zera), licznik biletów czekających na kontrolę, na którym maszynista czeka najwyżej do odjazdu (`semtimedop`), ogłoszenie kierunku przez zawiadowcę przed wjazdem pociągu |
+| Kolejki komunikatów | zakup biletu w kasie (odpowiedź z typem = PID pasażera, polecenie końca dla kas odbierane dopiero po wszystkich zgłoszeniach); kontrola biletu przez maszynistę (w obu kolejkach VIP-y są obsługiwane najpierw dzięki niższemu typowi komunikatu) |
 | Sygnały | `SIGRTMIN` (maszynista prosi zawiadowcę o ogłoszenie pociągu), `SIGUSR1`, `SIGUSR2` (polecenia zawiadowcy), `SIGINT`/`SIGTERM` (zakończenie), `SIGCHLD` (sprzątanie procesów potomnych) |
 | Wątki | dziecko pod opieką dorosłego |
 | Pliki | logi przebiegu symulacji w katalogu `logs/`, rejestr wchodzących osób w `logs/kasa.log` |
@@ -103,7 +105,8 @@ Makefile
 - [x] Generator z pulą procesów, pasażerowie kupują bilety
 - [x] Wsiadanie przez trzy wejścia, limity P i R
 - [x] Cykl pociągów, czas kursu Ti, zawiadowca ogłasza kierunki A/B
-- [ ] VIP-y, dzieci pod opieką
+- [x] VIP-y z pierwszeństwem w kasie i przy wsiadaniu
+- [ ] Dzieci pod opieką
 - [x] Sygnał 1: odjazd niepełnego pociągu
 - [x] Sygnał 2: zamknięcie dworca
 - [ ] Testy

@@ -58,8 +58,9 @@ static int check_ticket(const ipc_t *ipc, const train_t *train, const train_requ
     }
     /* Wpis pod mutexem: w logu nikt nie wsiada po zamknięciu dworca */
     if (reply.result == BOARD_OK)
-        log_msg("pociąg %d: wsiada pasażer %d%s wejściem %d, bilet nr %d (pasażerowie %d/%d, rowery %d/%d)",
-                train->id, (int)req->pid, req->bike ? " z rowerem" : "", req->entrance + 1,
+        log_msg("pociąg %d: wsiada pasażer %d%s%s wejściem %d, bilet nr %d (pasażerowie %d/%d, rowery %d/%d)",
+                train->id, (int)req->pid, req->mtype == TRAIN_MSG_VIP ? " (VIP)" : "",
+                req->bike ? " z rowerem" : "", req->entrance + 1,
                 req->ticket, st->passengers, train->capacity, st->bikes, train->bikes);
     else
         log_msg("pociąg %d: odmowa dla pasażera %d (%s)", train->id, (int)req->pid,

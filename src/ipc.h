@@ -21,7 +21,9 @@ enum {
     SEM_STATE = 0,                  /* wyłączny dostęp do stanu peronu (mutex) */
     SEM_ENTRANCE,                   /* wejścia 1-3: SEM_ENTRANCE + nr wejścia (0..2) */
     SEM_TRACK = SEM_ENTRANCE + ENTRANCES, /* tor przy peronie: jeden pociąg naraz */
-    SEM_SEATS,                      /* wolne miejsca w pociągu: SEM_SEATS + kierunek */
+    SEM_VIP_ENTRY,                  /* VIP-y z miejscem, które idą do wejścia przed kolejką */
+    SEM_VIP_WAIT,                   /* VIP-y czekające na miejsce: SEM_VIP_WAIT + kierunek */
+    SEM_SEATS = SEM_VIP_WAIT + 2,   /* wolne miejsca w pociągu: SEM_SEATS + kierunek */
     SEM_BIKES = SEM_SEATS + 2,      /* wolne miejsca na rowery: SEM_BIKES + kierunek */
     SEM_TICKETS = SEM_BIKES + 2,    /* bilety czekające na kontrolę maszynisty */
     SEM_ANNOUNCED,                  /* zawiadowca ogłosił kierunek nadjeżdżającego pociągu */
@@ -46,15 +48,16 @@ typedef struct {
     bool trains_done;               /* wszystkie pociągi skończyły, zawiadowca też kończy */
 } station_t;
 
-/* Typy komunikatów do kasy; odpowiedź ma mtype = PID pasażera (zawsze > 2) */
+/* Typy komunikatów do kasy; odpowiedź ma mtype = PID pasażera (zawsze > 3) */
 enum {
-    KASA_MSG_REQUEST = 1,           /* zakup biletu albo rejestracja VIP-a */
-    KASA_MSG_STOP = 2               /* koniec pracy, odbierany po wszystkich zgłoszeniach */
+    KASA_MSG_VIP = 1,               /* rejestracja VIP-a, przed kolejką po bilety */
+    KASA_MSG_REQUEST = 2,           /* zakup biletu */
+    KASA_MSG_STOP = 3               /* koniec pracy, odbierany po wszystkich zgłoszeniach */
 };
 
 /* Zgłoszenie pasażera do kasy */
 typedef struct {
-    long mtype;                     /* KASA_MSG_REQUEST albo KASA_MSG_STOP */
+    long mtype;                     /* KASA_MSG_VIP, KASA_MSG_REQUEST albo KASA_MSG_STOP */
     pid_t pid;                      /* PID pasażera, na niego przychodzi odpowiedź */
     pid_t child_tid;                /* TID dziecka pod opieką (0 = bez dziecka) */
     direction_t direction;          /* kierunek, na który potrzebny jest bilet */
@@ -137,8 +140,8 @@ void ipc_detach(ipc_t *ipc);
 void ipc_remove(ipc_t *ipc);
 
 /*
- * Zmienia wartość semafora num o delta (semop z SEM_UNDO dla mutexu stanu, wejść
- * i toru, żeby nagłe zakończenie procesu nie zostawiło ich zamkniętych).
+ * Zmienia wartość semafora num o delta (semop z SEM_UNDO dla mutexu stanu, wejść,
+ * toru i liczników VIP-ów, żeby nagłe zakończenie procesu nie zostawiło ich zamkniętych).
  * Zwraca 0 przy sukcesie i -1, gdy operacja się nie wykonała; errno mówi dlaczego:
  *   EINTR         - czekanie przerwał sygnał (np. polecenie zawiadowcy), wywołujący
  *                   sprawdza swoje flagi i zwykle ponawia operację,
@@ -163,8 +166,11 @@ void ipc_wake_dispatcher(const ipc_t *ipc);
 /* Zajmuje semafor najpóźniej do deadline (CLOCK_MONOTONIC); -1 i EAGAIN po czasie */
 int ipc_sem_take_until(const ipc_t *ipc, int num, const struct timespec *deadline);
 
-/* Czeka na miejsce w pociągu (i na rower) w danym kierunku; -1 gdy IPC usunięto */
-int ipc_take_seat(const ipc_t *ipc, direction_t direction, bool bike);
+/* Czeka na miejsce w pociągu w danym kierunku, VIP przed innymi; -1 gdy IPC usunięto */
+int ipc_take_seat(const ipc_t *ipc, direction_t direction, bool bike, bool vip);
+
+/* Zajmuje wejście, zwykły pasażer przepuszcza VIP-y; -1 gdy IPC usunięto */
+int ipc_take_entrance(const ipc_t *ipc, int entrance, bool vip);
 
 /* Ustawia wartość semafora */
 void ipc_sem_set(const ipc_t *ipc, int num, int value);
