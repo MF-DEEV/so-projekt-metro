@@ -16,18 +16,27 @@ typedef struct {
     int capacity;
     int bikes;
     int stop_time;
+    range_t trip[2];
     direction_t direction;
 } train_t;
 
-/* Odczytuje argumenty: numer pociągu, P, R, T */
+/* Odczytuje argumenty: numer pociągu, P, R, T, zakresy Ti dla A i B, ziarno */
 static void parse_train(int argc, char *argv[], train_t *train)
 {
-    if (argc != 5) error_message(ERR_FATAL, "oczekiwano argumentów: numer P R T");
+    int seed;
+
+    if (argc != 10) error_message(ERR_FATAL, "oczekiwano argumentów: numer P R T Amin Amax Bmin Bmax ziarno");
     if (parse_int(argv[1], "numer", 1, PARAM_MAX_TRAINS, &train->id) == -1 ||
         parse_int(argv[2], "P", 1, INT_MAX, &train->capacity) == -1 ||
         parse_int(argv[3], "R", 0, INT_MAX, &train->bikes) == -1 ||
-        parse_int(argv[4], "T", 1, INT_MAX, &train->stop_time) == -1)
+        parse_int(argv[4], "T", 1, INT_MAX, &train->stop_time) == -1 ||
+        parse_int(argv[5], "Ti A min", 1, INT_MAX, &train->trip[DIR_A].min) == -1 ||
+        parse_int(argv[6], "Ti A max", train->trip[DIR_A].min, INT_MAX, &train->trip[DIR_A].max) == -1 ||
+        parse_int(argv[7], "Ti B min", 1, INT_MAX, &train->trip[DIR_B].min) == -1 ||
+        parse_int(argv[8], "Ti B max", train->trip[DIR_B].min, INT_MAX, &train->trip[DIR_B].max) == -1 ||
+        parse_int(argv[9], "ziarno", 0, INT_MAX, &seed) == -1)
         exit(EXIT_FAILURE);
+    srand((unsigned int)seed + (unsigned int)train->id);
     train->direction = train->id % 2 == 1 ? DIR_A : DIR_B;
 }
 
@@ -119,7 +128,7 @@ static int board(const ipc_t *ipc, const train_t *train)
 }
 
 /* Zamyka wsiadanie, opróżnia wejścia i odjeżdża; -1 gdy IPC zniknęło */
-static int depart(const ipc_t *ipc, const train_t *train)
+static int depart(const ipc_t *ipc, const train_t *train, int *passengers)
 {
     station_t *st = ipc->station;
     int served;
@@ -139,8 +148,22 @@ static int depart(const ipc_t *ipc, const train_t *train)
         if (ipc_sem_take(ipc, SEM_ENTRANCE + i) == -1) return -1;
     log_msg("pociąg %d: odjazd w kierunku %c, pasażerowie %d/%d, rowery %d/%d, wejścia puste",
             train->id, 'A' + train->direction, st->passengers, train->capacity, st->bikes, train->bikes);
+    *passengers = st->passengers;
     for (int i = 0; i < ENTRANCES; i++) ipc_sem_post(ipc, SEM_ENTRANCE + i);
     return 0;
+}
+
+/* Kurs do celu i z powrotem: losowy czas Ti z zakresu dla kierunku */
+static void travel(const train_t *train, int passengers)
+{
+    const range_t *range = &train->trip[train->direction];
+    struct timespec left = { .tv_sec = range->min + rand() % (range->max - range->min + 1) };
+    int seconds = (int)left.tv_sec;
+
+    while (nanosleep(&left, &left) == -1)
+        if (errno != EINTR) error_report(ERR_FATAL, "nanosleep");
+    log_msg("pociąg %d: powrót z kierunku %c po %d s, dowiezieni pasażerowie: %d", train->id,
+            'A' + train->direction, seconds, passengers);
 }
 
 /* Sprawdza, czy zostali jeszcze pasażerowie do przewiezienia */
@@ -159,6 +182,7 @@ int main(int argc, char *argv[])
     ipc_t ipc;
     train_t train;
     int trips = 0;
+    int passengers = 0;
 
     log_init(LOG_MAIN_FILE, "maszynista", COLOR_BLUE);
     parse_train(argc, argv, &train);
@@ -167,11 +191,12 @@ int main(int argc, char *argv[])
 
     while (ipc_sem_take(&ipc, SEM_TRACK) == 0) {
         bool ok = work_left(&ipc) && open_train(&ipc, &train) == 0 && board(&ipc, &train) == 0 &&
-                  depart(&ipc, &train) == 0;
+                  depart(&ipc, &train, &passengers) == 0;
 
         ipc_sem_post(&ipc, SEM_TRACK);
         if (!ok) break;
         trips++;
+        travel(&train, passengers);
         train.direction = train.direction == DIR_A ? DIR_B : DIR_A;
     }
 

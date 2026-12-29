@@ -161,7 +161,8 @@ static pid_t spawn(const char *program, char *const args[])
 int main(int argc, char *argv[])
 {
     params_t params;
-    char id[16], capacity[16], bikes[16], stop_time[16];
+    char id[16], capacity[16], bikes[16], stop_time[16], seed[16];
+    char trip_a[2][16], trip_b[2][16];
     int children = 0;
     int failed = 0;
     int cashiers = 0;
@@ -203,17 +204,22 @@ int main(int argc, char *argv[])
     snprintf(capacity, sizeof(capacity), "%d", params.capacity);
     snprintf(bikes, sizeof(bikes), "%d", params.bikes);
     snprintf(stop_time, sizeof(stop_time), "%d", params.stop_time);
+    snprintf(seed, sizeof(seed), "%u", params.seed);
+    snprintf(trip_a[0], sizeof(trip_a[0]), "%d", params.trip_a.min);
+    snprintf(trip_a[1], sizeof(trip_a[1]), "%d", params.trip_a.max);
+    snprintf(trip_b[0], sizeof(trip_b[0]), "%d", params.trip_b.min);
+    snprintf(trip_b[1], sizeof(trip_b[1]), "%d", params.trip_b.max);
     for (int i = 0; i < params.trains && failed == 0 && stop_signal == 0; i++) {
         snprintf(id, sizeof(id), "%d", i + 1);
-        if (spawn("maszynista", (char *const[]){id, capacity, bikes, stop_time, NULL}) > 0) children++;
+        if (spawn("maszynista", (char *const[]){id, capacity, bikes, stop_time, trip_a[0], trip_a[1],
+                                                trip_b[0], trip_b[1], seed, NULL}) > 0) children++;
         else failed++;
     }
     if (failed == 0 && stop_signal == 0) {
-        char total[16], slots[16], seed[16];
+        char total[16], slots[16];
 
         snprintf(total, sizeof(total), "%d", params.passengers);
         snprintf(slots, sizeof(slots), "%d", params.passenger_slots);
-        snprintf(seed, sizeof(seed), "%u", params.seed);
         generator = spawn("generator", (char *const[]){total, slots, seed, bikes, NULL});
         if (generator > 0) children++;
         else failed++;
