@@ -1,38 +1,70 @@
-/*
- * zawiadowca.c - zawiadowca - ogłasza kierunek pociągu i obsługuje polecenia
- * SIGUSR1 (odjazd niepełnego pociągu) oraz SIGUSR2 (zamknięcie dworca).
- *
- * Etap 2: szkielet procesu dołączony do struktur IPC utworzonych przez metro.
- */
+/* zawiadowca.c - ogłasza kierunek pociągu bezpośrednio przed jego wjazdem na peron */
 #include "common.h"
 #include "errors.h"
 #include "ipc.h"
 #include "log.h"
 
+#include <errno.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <unistd.h>
 
-int main(int argc, char *argv[])
+/* Blokuje sygnały, które zawiadowca odbiera sam przez sigwaitinfo */
+static void block_signals(sigset_t *set)
+{
+    CHECK(sigemptyset(set), "sigemptyset");
+    CHECK(sigaddset(set, SIG_PLATFORM), "sigaddset");
+    CHECK(sigprocmask(SIG_BLOCK, set, NULL), "sigprocmask");
+}
+
+/* Podaje swój PID w stanie peronu; -1 gdy IPC zniknęło */
+static int register_dispatcher(const ipc_t *ipc)
+{
+    if (ipc_sem_take(ipc, SEM_STATE) == -1) return -1;
+    ipc->station->dispatcher_pid = getpid();
+    ipc_sem_post(ipc, SEM_STATE);
+    return 0;
+}
+
+/* Ogłasza nadjeżdżający pociąg; false, gdy pociągi skończyły pracę albo IPC zniknęło */
+static bool check_platform(const ipc_t *ipc)
+{
+    station_t *st = ipc->station;
+    direction_t direction;
+    int train;
+    bool done;
+
+    if (ipc_sem_take(ipc, SEM_STATE) == -1) return false;
+    train = st->arriving_id;
+    direction = st->arriving_dir;
+    st->arriving_id = 0;
+    done = st->trains_done;
+    if (done) st->dispatcher_pid = 0;
+    ipc_sem_post(ipc, SEM_STATE);
+
+    if (train > 0) {
+        log_msg("uwaga, nadjeżdża pociąg %d, odjedzie w kierunku %c", train, 'A' + direction);
+        ipc_sem_post(ipc, SEM_ANNOUNCED);
+    }
+    return !done;
+}
+
+int main(void)
 {
     ipc_t ipc;
-    (void)argc;
-    (void)argv;
+    sigset_t signals;
 
     log_init(LOG_MAIN_FILE, "zawiadowca", COLOR_YELLOW);
+    block_signals(&signals);
     ipc_attach(&ipc);
     log_msg("start");
 
-    /* PID zawiadowcy w stanie peronu - pod niego trafiają polecenia kill -USR1/-USR2 */
-    if (ipc_sem_wait(&ipc, SEM_STATE) == 0) {
-        ipc.station->dispatcher_pid = getpid();
-        ipc_sem_post(&ipc, SEM_STATE);
+    if (register_dispatcher(&ipc) == 0) {
+        while (check_platform(&ipc)) {
+            if (sigwaitinfo(&signals, NULL) == -1 && errno != EINTR) error_report(ERR_FATAL, "sigwaitinfo");
+        }
     }
 
-    /* Kończąc pracę, usuwamy swój PID, żeby nikt nie wysłał sygnału do obcego procesu */
-    if (ipc_sem_wait(&ipc, SEM_STATE) == 0) {
-        ipc.station->dispatcher_pid = 0;
-        ipc_sem_post(&ipc, SEM_STATE);
-    }
     log_msg("koniec");
     ipc_detach(&ipc);
     log_close();

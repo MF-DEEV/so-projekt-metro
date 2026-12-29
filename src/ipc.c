@@ -7,6 +7,7 @@
 
 #include <errno.h>
 #include <limits.h>
+#include <signal.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/ipc.h>
@@ -178,6 +179,14 @@ int ipc_sem_take(const ipc_t *ipc, int num)
     while (ipc_sem_wait(ipc, num) == -1)
         if (errno != EINTR) return -1;
     return 0;
+}
+
+void ipc_wake_dispatcher(const ipc_t *ipc)
+{
+    pid_t pid = ipc->station->dispatcher_pid;
+
+    /* PID 0: zawiadowca jeszcze się nie zgłosił, stan peronu sprawdzi sam przy starcie */
+    if (pid > 0 && kill(pid, SIG_PLATFORM) == -1 && errno != ESRCH) error_report(ERR_WARN, "kill zawiadowca");
 }
 
 int ipc_sem_take_until(const ipc_t *ipc, int num, const struct timespec *deadline)

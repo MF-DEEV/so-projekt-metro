@@ -24,6 +24,7 @@ enum {
     SEM_SEATS,                      /* wolne miejsca w pociągu: SEM_SEATS + kierunek */
     SEM_BIKES = SEM_SEATS + 2,      /* wolne miejsca na rowery: SEM_BIKES + kierunek */
     SEM_TICKETS = SEM_BIKES + 2,    /* bilety czekające na kontrolę maszynisty */
+    SEM_ANNOUNCED,                  /* zawiadowca ogłosił kierunek nadjeżdżającego pociągu */
     SEM_COUNT
 };
 
@@ -32,6 +33,8 @@ typedef struct {
     bool train_present;             /* pociąg stoi przy peronie i wpuszcza pasażerów */
     int train_id;                   /* numer pociągu przy peronie (od 1) */
     direction_t direction;          /* kierunek pociągu przy peronie */
+    int arriving_id;                /* pociąg czekający na ogłoszenie (0 = żaden) */
+    direction_t arriving_dir;       /* kierunek nadjeżdżającego pociągu */
     int passengers;                 /* pasażerowie w pociągu (limit P) */
     int bikes;                      /* rowery w pociągu (limit R) */
     int queue_len[ENTRANCES];       /* liczba osób czekających przy każdym wejściu */
@@ -39,6 +42,7 @@ typedef struct {
     pid_t dispatcher_pid;           /* PID zawiadowcy, cel poleceń kill */
     int last_ticket;                /* numer ostatniego biletu wydanego przez kasy */
     bool finished;                  /* nie ma już pasażerów, pociągi kończą pracę */
+    bool trains_done;               /* wszystkie pociągi skończyły, zawiadowca też kończy */
 } station_t;
 
 /* Typy komunikatów do kasy; odpowiedź ma mtype = PID pasażera (zawsze > 2) */
@@ -144,6 +148,9 @@ int ipc_sem_op(const ipc_t *ipc, int num, int delta);
 
 /* Zajmuje semafor mimo przerwań sygnałami; -1 gdy struktury zostały usunięte */
 int ipc_sem_take(const ipc_t *ipc, int num);
+
+/* Budzi zawiadowcę sygnałem SIG_PLATFORM; wywoływać pod SEM_STATE */
+void ipc_wake_dispatcher(const ipc_t *ipc);
 
 /* Zajmuje semafor najpóźniej do deadline (CLOCK_MONOTONIC); -1 i EAGAIN po czasie */
 int ipc_sem_take_until(const ipc_t *ipc, int num, const struct timespec *deadline);

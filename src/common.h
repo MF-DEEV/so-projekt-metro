@@ -4,6 +4,8 @@
 #ifndef METRO_COMMON_H
 #define METRO_COMMON_H
 
+#include <signal.h>
+
 /* Katalog i pliki logów (ścieżki względne do katalogu uruchomienia) */
 #define LOG_DIR       "logs"
 #define LOG_MAIN_FILE "logs/symulacja.log"
@@ -11,6 +13,9 @@
 
 /* Prawa dostępu do plików i struktur IPC: tylko właściciel */
 #define PERM_OWNER 0600
+
+/* Sygnał dla zawiadowcy: zmienił się stan peronu (nadjeżdża pociąg albo koniec pracy) */
+#define SIG_PLATFORM SIGRTMIN
 
 /* Kierunki jazdy pociągu */
 typedef enum {

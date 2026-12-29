@@ -90,6 +90,17 @@ static int serve_one(const ipc_t *ipc, const train_t *train)
     return check_ticket(ipc, train, &req) == -1 ? -1 : 1;
 }
 
+/* Czeka, aż zawiadowca ogłosi kierunek pociągu; -1 gdy IPC zniknęło */
+static int wait_for_announcement(const ipc_t *ipc, const train_t *train)
+{
+    if (ipc_sem_take(ipc, SEM_STATE) == -1) return -1;
+    ipc->station->arriving_id = train->id;
+    ipc->station->arriving_dir = train->direction;
+    ipc_wake_dispatcher(ipc);
+    ipc_sem_post(ipc, SEM_STATE);
+    return ipc_sem_take(ipc, SEM_ANNOUNCED);
+}
+
 /* Podstawia pociąg i udostępnia miejsca; -1 gdy IPC zniknęło */
 static int open_train(const ipc_t *ipc, const train_t *train)
 {
@@ -190,7 +201,8 @@ int main(int argc, char *argv[])
     log_msg("start (nr %d)", train.id);
 
     while (ipc_sem_take(&ipc, SEM_TRACK) == 0) {
-        bool ok = work_left(&ipc) && open_train(&ipc, &train) == 0 && board(&ipc, &train) == 0 &&
+        bool ok = work_left(&ipc) && wait_for_announcement(&ipc, &train) == 0 &&
+                  open_train(&ipc, &train) == 0 && board(&ipc, &train) == 0 &&
                   depart(&ipc, &train, &passengers) == 0;
 
         ipc_sem_post(&ipc, SEM_TRACK);

@@ -112,6 +112,23 @@ static void finish_trains(void)
     ipc_sem_post(&ipc, SEM_STATE);
 }
 
+/* Ogłasza zawiadowcy, że wszystkie pociągi skończyły pracę */
+static void finish_dispatcher(void)
+{
+    if (ipc_sem_take(&ipc, SEM_STATE) == -1) return;
+    ipc.station->trains_done = true;
+    ipc_wake_dispatcher(&ipc);
+    ipc_sem_post(&ipc, SEM_STATE);
+}
+
+/* Sprawdza, czy zakończony proces to maszynista */
+static bool is_train(const pid_t *trains, int count, pid_t pid)
+{
+    for (int i = 0; i < count; i++)
+        if (trains[i] == pid) return true;
+    return false;
+}
+
 /* Ustala katalog programów */
 static void resolve_bin_dir(const char *argv0)
 {
@@ -167,6 +184,10 @@ int main(int argc, char *argv[])
     int failed = 0;
     int cashiers = 0;
     pid_t generator = -1;
+    pid_t dispatcher;
+    pid_t trains[PARAM_MAX_TRAINS];
+    int started_trains = 0;
+    int running_trains;
 
     error_set_role("metro");
     switch (params_parse(argc, argv, &params)) {
@@ -190,7 +211,8 @@ int main(int argc, char *argv[])
             ipc.kasa_q, ipc.train_q);
 
     /* Po błędzie fork() albo Ctrl+C nie uruchamiamy kolejnych ról */
-    if (spawn("zawiadowca", NULL) > 0) children++;
+    dispatcher = spawn("zawiadowca", NULL);
+    if (dispatcher > 0) children++;
     else failed++;
     for (int i = 0; i < params.cashiers && failed == 0 && stop_signal == 0; i++) {
         snprintf(id, sizeof(id), "%d", i + 1);
@@ -211,9 +233,14 @@ int main(int argc, char *argv[])
     snprintf(trip_b[1], sizeof(trip_b[1]), "%d", params.trip_b.max);
     for (int i = 0; i < params.trains && failed == 0 && stop_signal == 0; i++) {
         snprintf(id, sizeof(id), "%d", i + 1);
-        if (spawn("maszynista", (char *const[]){id, capacity, bikes, stop_time, trip_a[0], trip_a[1],
-                                                trip_b[0], trip_b[1], seed, NULL}) > 0) children++;
-        else failed++;
+        pid_t pid = spawn("maszynista", (char *const[]){id, capacity, bikes, stop_time, trip_a[0], trip_a[1],
+                                                        trip_b[0], trip_b[1], seed, NULL});
+        if (pid > 0) {
+            children++;
+            trains[started_trains++] = pid;
+        } else {
+            failed++;
+        }
     }
     if (failed == 0 && stop_signal == 0) {
         char total[16], slots[16];
@@ -229,6 +256,8 @@ int main(int argc, char *argv[])
         stop_cashiers(cashiers);
         finish_trains();
     }
+    running_trains = started_trains;
+    if (running_trains == 0) finish_dispatcher();
 
     /* Czekamy na role (blokująco) */
     while (children > 0) {
@@ -245,6 +274,12 @@ int main(int argc, char *argv[])
         if (pid == generator) {
             stop_cashiers(cashiers);
             finish_trains();
+        }
+        if (is_train(trains, started_trains, pid) && --running_trains == 0) finish_dispatcher();
+        if (pid == dispatcher && running_trains > 0 && stop_signal == 0) {
+            /* Bez ogłoszeń żaden pociąg nie wjedzie na peron */
+            log_msg("zawiadowca zakończył się przed pociągami, przerwanie symulacji");
+            on_stop_signal(SIGTERM);
         }
         if (WIFSIGNALED(status) && stop_signal != 0 &&
             (WTERMSIG(status) == SIGTERM || WTERMSIG(status) == SIGINT)) {
