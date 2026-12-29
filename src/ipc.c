@@ -181,6 +181,16 @@ int ipc_sem_take(const ipc_t *ipc, int num)
     return 0;
 }
 
+int ipc_is_closed(const ipc_t *ipc)
+{
+    bool closed;
+
+    if (ipc_sem_take(ipc, SEM_STATE) == -1) return -1;
+    closed = ipc->station->closed;
+    ipc_sem_post(ipc, SEM_STATE);
+    return closed ? 1 : 0;
+}
+
 void ipc_wake_dispatcher(const ipc_t *ipc)
 {
     pid_t pid = ipc->station->dispatcher_pid;

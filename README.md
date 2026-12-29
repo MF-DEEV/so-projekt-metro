@@ -105,6 +105,6 @@ Makefile
 - [x] Cykl pociągów, czas kursu Ti, zawiadowca ogłasza kierunki A/B
 - [ ] VIP-y, dzieci pod opieką
 - [x] Sygnał 1: odjazd niepełnego pociągu
-- [ ] Sygnał 2: zamknięcie dworca
+- [x] Sygnał 2: zamknięcie dworca
 - [ ] Testy
 - [ ] Raport

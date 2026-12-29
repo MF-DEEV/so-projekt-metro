@@ -26,14 +26,20 @@ static int parse_cashier(int argc, char *argv[])
     return (int)nr;
 }
 
-/* Nadaje kolejny numer biletu (licznik wspólny dla kas); 0 gdy IPC zniknęło */
-static int next_ticket(const ipc_t *ipc)
+/* Nadaje numer biletu i wpisuje osobę do rejestru; 0 = dworzec zamknięty, -1 gdy IPC zniknęło */
+static int register_entry(const ipc_t *ipc, const kasa_request_t *req, int cashier, int reg_fd)
 {
-    int ticket;
+    char child[48] = "";
+    int ticket = 0;
 
-    while (ipc_sem_wait(ipc, SEM_STATE) == -1)
-        if (errno != EINTR) return 0;
-    ticket = ++ipc->station->last_ticket;
+    if (req->child_tid > 0) snprintf(child, sizeof(child), " + dziecko TID %d", (int)req->child_tid);
+    if (ipc_sem_take(ipc, SEM_STATE) == -1) return -1;
+    if (!ipc->station->closed) {
+        ticket = ++ipc->station->last_ticket;
+        log_to_fd(reg_fd, "stanowisko %d: wejście PID %d%s, bilet nr %d, kierunek %c%s", cashier,
+                  (int)req->pid, child, ticket, 'A' + req->direction,
+                  req->vip ? ", VIP (bilet wykupiony wcześniej, bez opłaty)" : "");
+    }
     ipc_sem_post(ipc, SEM_STATE);
     return ticket;
 }
@@ -58,7 +64,6 @@ static int serve(const ipc_t *ipc, const kasa_request_t *req, int cashier, int r
         .direction = req->direction,
         .people = req->child_tid > 0 ? 2 : 1,
     };
-    char child[48] = "";
 
     if (req->direction != DIR_A && req->direction != DIR_B) {
         log_msg("odmowa: pasażer %d podał nieznany kierunek %d", (int)req->pid, (int)req->direction);
@@ -66,13 +71,13 @@ static int serve(const ipc_t *ipc, const kasa_request_t *req, int cashier, int r
         return send_reply(ipc, &reply);
     }
 
-    reply.ticket = next_ticket(ipc);
-    if (reply.ticket == 0) return -1;
+    reply.ticket = register_entry(ipc, req, cashier, reg_fd);
+    if (reply.ticket == -1) return -1;
+    if (reply.ticket == 0) {
+        log_msg("dworzec zamknięty, pasażer %d nie wchodzi", (int)req->pid);
+        return send_reply(ipc, &reply);
+    }
 
-    if (req->child_tid > 0) snprintf(child, sizeof(child), " + dziecko TID %d", (int)req->child_tid);
-    log_to_fd(reg_fd, "stanowisko %d: wejście PID %d%s, bilet nr %d, kierunek %c%s", cashier,
-              (int)req->pid, child, reply.ticket, 'A' + req->direction,
-              req->vip ? ", VIP (bilet wykupiony wcześniej, bez opłaty)" : "");
     log_msg("%s nr %d (kierunek %c, osób: %d) dla pasażera %d",
             req->vip ? "rejestracja VIP-a, bilet" : "sprzedany bilet", reply.ticket,
             'A' + req->direction, reply.people, (int)req->pid);

@@ -90,7 +90,8 @@ typedef struct {
 typedef enum {
     BOARD_OK,
     BOARD_FULL,                     /* brak miejsc, pasażer czeka na kolejny pociąg */
-    BOARD_BAD_TICKET
+    BOARD_BAD_TICKET,
+    BOARD_CLOSED                    /* dworzec zamknięty (sygnał 2) */
 } board_result_t;
 
 /* Odpowiedź maszynisty */
@@ -99,6 +100,9 @@ typedef struct {
     board_result_t result;
     int train_id;
 } train_reply_t;
+
+/* Wartość semaforów miejsc po zamknięciu dworca: przepuszcza wszystkich czekających */
+#define SEATS_RELEASE_ALL 30000
 
 /* Rozmiar treści komunikatu dla msgsnd/msgrcv (bez pola mtype) */
 #define MSG_SIZE(type) (sizeof(type) - sizeof(long))
@@ -149,6 +153,9 @@ int ipc_sem_op(const ipc_t *ipc, int num, int delta);
 
 /* Zajmuje semafor mimo przerwań sygnałami; -1 gdy struktury zostały usunięte */
 int ipc_sem_take(const ipc_t *ipc, int num);
+
+/* Sprawdza, czy dworzec jest zamknięty: 1 = tak, 0 = nie, -1 gdy IPC usunięto */
+int ipc_is_closed(const ipc_t *ipc);
 
 /* Budzi zawiadowcę sygnałem SIG_PLATFORM; wywoływać pod SEM_STATE */
 void ipc_wake_dispatcher(const ipc_t *ipc);

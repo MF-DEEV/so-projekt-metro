@@ -72,7 +72,7 @@ static int show_ticket(const ipc_t *ipc, const train_request_t *req)
 
     /* Wysłanie pod mutexem: po zamknięciu wsiadania nie dojdzie już żaden bilet */
     if (ipc_sem_take(ipc, SEM_STATE) == -1) return -1;
-    if (st->train_present && st->direction == req->direction) {
+    if (!st->closed && st->train_present && st->direction == req->direction) {
         while ((sent = msgsnd(ipc->train_q, req, MSG_SIZE(train_request_t), 0)) == -1 && errno == EINTR) { }
         if (sent == -1 && errno != EIDRM && errno != EINVAL) error_report(ERR_FATAL, "msgsnd bilet");
         if (sent == 0) {
@@ -95,9 +95,12 @@ static int try_board(const ipc_t *ipc, const kasa_reply_t *ticket, bool bike)
         .bike = bike,
     };
     train_reply_t reply = { .result = BOARD_FULL };
-    int sent;
+    int sent, closed;
 
     if (ipc_take_seat(ipc, ticket->direction, bike) == -1) return -1;
+    closed = ipc_is_closed(ipc);
+    if (closed == 1) log_msg("dworzec zamknięty, opuszcza stację");
+    if (closed != 0) return closed;
     req.entrance = enter(ipc, bike);
     if (req.entrance == -1) return -1;
 
@@ -110,6 +113,10 @@ static int try_board(const ipc_t *ipc, const kasa_reply_t *ticket, bool bike)
     ipc_sem_post(ipc, SEM_ENTRANCE + req.entrance);
     if (sent == -1) return -1;
 
+    if (reply.result == BOARD_CLOSED) {
+        log_msg("dworzec zamknięty, opuszcza stację");
+        return 1;
+    }
     if (reply.result == BOARD_FULL) {
         log_msg("nie zdążył wsiąść, czeka na kolejny pociąg w kierunku %c", 'A' + ticket->direction);
         return 0;

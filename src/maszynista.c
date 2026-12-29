@@ -45,10 +45,10 @@ static int check_ticket(const ipc_t *ipc, const train_t *train, const train_requ
 {
     station_t *st = ipc->station;
     train_reply_t reply = { .mtype = req->pid, .result = BOARD_OK, .train_id = train->id };
-    int passengers, bikes;
-
     if (ipc_sem_take(ipc, SEM_STATE) == -1) return -1;
-    if (req->ticket < 1 || req->ticket > st->last_ticket || req->direction != train->direction) {
+    if (st->closed) {
+        reply.result = BOARD_CLOSED;
+    } else if (req->ticket < 1 || req->ticket > st->last_ticket || req->direction != train->direction) {
         reply.result = BOARD_BAD_TICKET;
     } else if (st->passengers >= train->capacity || (req->bike && st->bikes >= train->bikes)) {
         reply.result = BOARD_FULL;
@@ -56,17 +56,16 @@ static int check_ticket(const ipc_t *ipc, const train_t *train, const train_requ
         st->passengers++;
         if (req->bike) st->bikes++;
     }
-    passengers = st->passengers;
-    bikes = st->bikes;
-    ipc_sem_post(ipc, SEM_STATE);
-
+    /* Wpis pod mutexem: w logu nikt nie wsiada po zamknięciu dworca */
     if (reply.result == BOARD_OK)
         log_msg("pociąg %d: wsiada pasażer %d%s wejściem %d, bilet nr %d (pasażerowie %d/%d, rowery %d/%d)",
                 train->id, (int)req->pid, req->bike ? " z rowerem" : "", req->entrance + 1,
-                req->ticket, passengers, train->capacity, bikes, train->bikes);
+                req->ticket, st->passengers, train->capacity, st->bikes, train->bikes);
     else
         log_msg("pociąg %d: odmowa dla pasażera %d (%s)", train->id, (int)req->pid,
-                reply.result == BOARD_FULL ? "brak miejsc" : "nieważny bilet");
+                reply.result == BOARD_FULL ? "brak miejsc" :
+                reply.result == BOARD_CLOSED ? "dworzec zamknięty" : "nieważny bilet");
+    ipc_sem_post(ipc, SEM_STATE);
 
     while (msgsnd(ipc->train_q, &reply, MSG_SIZE(train_reply_t), 0) == -1) {
         if (errno == EINTR) continue;
@@ -101,23 +100,26 @@ static int wait_for_announcement(const ipc_t *ipc, const train_t *train)
     return ipc_sem_take(ipc, SEM_ANNOUNCED);
 }
 
-/* Podstawia pociąg i udostępnia miejsca; -1 gdy IPC zniknęło */
+/* Podstawia pociąg i udostępnia miejsca; -1 gdy dworzec zamknięto albo IPC zniknęło */
 static int open_train(const ipc_t *ipc, const train_t *train)
 {
     station_t *st = ipc->station;
 
     if (ipc_sem_take(ipc, SEM_STATE) == -1) return -1;
+    if (st->closed) {
+        ipc_sem_post(ipc, SEM_STATE);
+        return -1;
+    }
     st->train_id = train->id;
     st->direction = train->direction;
     st->passengers = 0;
     st->bikes = 0;
     st->depart_now = false;
     st->train_present = true;
-    ipc_sem_post(ipc, SEM_STATE);
-
     log_msg("pociąg %d: wjazd na peron, kierunek %c", train->id, 'A' + train->direction);
     ipc_sem_set(ipc, SEM_BIKES + train->direction, train->bikes);
     ipc_sem_set(ipc, SEM_SEATS + train->direction, train->capacity);
+    ipc_sem_post(ipc, SEM_STATE);
     return 0;
 }
 
@@ -129,7 +131,7 @@ static int should_depart(const ipc_t *ipc)
 
     if (ipc_sem_take(ipc, SEM_STATE) == -1) return -1;
     /* Gdy nie ma już pasażerów, pusty pociąg nie czeka do końca postoju */
-    depart = st->depart_now || (st->finished && st->passengers == 0);
+    depart = st->depart_now || st->closed || (st->finished && st->passengers == 0);
     ipc_sem_post(ipc, SEM_STATE);
     return depart;
 }
@@ -165,10 +167,13 @@ static int depart(const ipc_t *ipc, const train_t *train, int *passengers)
 
     if (ipc_sem_take(ipc, SEM_STATE) == -1) return -1;
     st->train_present = false;
-    last = st->finished;
+    last = st->finished || st->closed;
+    /* Po zamknięciu dworca semafory miejsc mają dalej wypuszczać czekających */
+    if (!st->closed) {
+        ipc_sem_set(ipc, SEM_SEATS + train->direction, 0);
+        ipc_sem_set(ipc, SEM_BIKES + train->direction, 0);
+    }
     ipc_sem_post(ipc, SEM_STATE);
-    ipc_sem_set(ipc, SEM_SEATS + train->direction, 0);
-    ipc_sem_set(ipc, SEM_BIKES + train->direction, 0);
 
     /* Kto już okazał bilet, musi dostać odpowiedź, inaczej nie zwolni wejścia */
     while ((served = serve_one(ipc, train)) == 1) { }
@@ -201,13 +206,13 @@ static void travel(const train_t *train, int passengers)
             'A' + train->direction, seconds, passengers);
 }
 
-/* Sprawdza, czy zostali jeszcze pasażerowie do przewiezienia */
+/* Sprawdza, czy ktoś może jeszcze wsiąść: są pasażerowie i dworzec jest otwarty */
 static bool work_left(const ipc_t *ipc)
 {
     bool finished;
 
     if (ipc_sem_take(ipc, SEM_STATE) == -1) return false;
-    finished = ipc->station->finished;
+    finished = ipc->station->finished || ipc->station->closed;
     ipc_sem_post(ipc, SEM_STATE);
     return !finished;
 }

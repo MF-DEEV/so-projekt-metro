@@ -91,6 +91,7 @@ static void wait_for_next(void)
 
 int main(int argc, char *argv[])
 {
+    ipc_t ipc;
     struct sigaction sa;
     char path[PATH_MAX + 16];
     int total, slots, seed, bikes;
@@ -113,6 +114,7 @@ int main(int argc, char *argv[])
     sa.sa_handler = on_stop_signal;
     CHECK(sigemptyset(&sa.sa_mask), "sigemptyset");
     CHECK(sigaction(SIGTERM, &sa, NULL), "sigaction SIGTERM");
+    ipc_attach(&ipc);
     log_msg("start (pasażerowie: %d, jednocześnie najwyżej %d)", total, slots);
 
     while (created < total && !stop) {
@@ -122,6 +124,10 @@ int main(int argc, char *argv[])
         if (alive >= slots) {
             reap(0);
             continue;
+        }
+        if (ipc_is_closed(&ipc) != 0) {
+            log_msg("dworzec zamknięty, nikt więcej nie przychodzi");
+            break;
         }
         direction = rand() % 2 == 0 ? "A" : "B";
         /* Przy R = 0 rower nigdy by nie wsiadł, więc nikt z nim nie przychodzi */
@@ -137,6 +143,7 @@ int main(int argc, char *argv[])
     while (alive > 0 && reap(0)) { }
 
     log_msg("koniec (utworzeni pasażerowie: %d, zakończeni błędem: %d)", created, failed);
+    ipc_detach(&ipc);
     log_close();
     return failed == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

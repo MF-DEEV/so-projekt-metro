@@ -1,4 +1,4 @@
-/* zawiadowca.c - ogłasza kierunek pociągu przed wjazdem, przyjmuje polecenie odjazdu (SIGUSR1) */
+/* zawiadowca.c - ogłasza kierunek pociągu przed wjazdem, przyjmuje polecenia SIGUSR1 i SIGUSR2 */
 #include "common.h"
 #include "errors.h"
 #include "ipc.h"
@@ -15,6 +15,7 @@ static void block_signals(sigset_t *set)
     CHECK(sigemptyset(set), "sigemptyset");
     CHECK(sigaddset(set, SIG_PLATFORM), "sigaddset");
     CHECK(sigaddset(set, SIGUSR1), "sigaddset");
+    CHECK(sigaddset(set, SIGUSR2), "sigaddset");
     CHECK(sigprocmask(SIG_BLOCK, set, NULL), "sigprocmask");
 }
 
@@ -66,6 +67,24 @@ static void order_departure(const ipc_t *ipc)
     ipc_sem_post(ipc, SEM_STATE);
 }
 
+/* Sygnał 2: zamyka dworzec i wypuszcza wszystkich, którzy czekają na pociąg */
+static void close_station(const ipc_t *ipc)
+{
+    station_t *st = ipc->station;
+
+    if (ipc_sem_take(ipc, SEM_STATE) == -1) return;
+    if (!st->closed) {
+        st->closed = true;
+        log_msg("sygnał 2: dworzec zamknięty, nikt więcej nie wsiada");
+        for (int dir = DIR_A; dir <= DIR_B; dir++) {
+            ipc_sem_set(ipc, SEM_SEATS + dir, SEATS_RELEASE_ALL);
+            ipc_sem_set(ipc, SEM_BIKES + dir, SEATS_RELEASE_ALL);
+        }
+        if (st->train_present) ipc_sem_post(ipc, SEM_TICKETS);
+    }
+    ipc_sem_post(ipc, SEM_STATE);
+}
+
 int main(void)
 {
     ipc_t ipc;
@@ -74,7 +93,8 @@ int main(void)
     log_init(LOG_MAIN_FILE, "zawiadowca", COLOR_YELLOW);
     block_signals(&signals);
     ipc_attach(&ipc);
-    log_msg("start, polecenie odjazdu: kill -USR1 %d", (int)getpid());
+    log_msg("start, odjazd pociągu: kill -USR1 %d, zamknięcie dworca: kill -USR2 %d", (int)getpid(),
+            (int)getpid());
 
     if (register_dispatcher(&ipc) == 0) {
         while (check_platform(&ipc)) {
@@ -82,6 +102,7 @@ int main(void)
 
             if (sig == -1 && errno != EINTR) error_report(ERR_FATAL, "sigwaitinfo");
             if (sig == SIGUSR1) order_departure(&ipc);
+            if (sig == SIGUSR2) close_station(&ipc);
         }
     }
 
