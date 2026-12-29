@@ -87,6 +87,7 @@ typedef struct {
     direction_t direction;          /* kierunek z biletu */
     int entrance;                   /* wejście, w którym stoi pasażer (0..2) */
     bool bike;                      /* pasażer z rowerem */
+    pid_t child_tid;                /* TID dziecka pod opieką (0 = bez dziecka) */
 } train_request_t;
 
 /* Decyzja maszynisty */
@@ -166,8 +167,8 @@ void ipc_wake_dispatcher(const ipc_t *ipc);
 /* Zajmuje semafor najpóźniej do deadline (CLOCK_MONOTONIC); -1 i EAGAIN po czasie */
 int ipc_sem_take_until(const ipc_t *ipc, int num, const struct timespec *deadline);
 
-/* Czeka na miejsce w pociągu w danym kierunku, VIP przed innymi; -1 gdy IPC usunięto */
-int ipc_take_seat(const ipc_t *ipc, direction_t direction, bool bike, bool vip);
+/* Czeka na people miejsc naraz w danym kierunku, VIP przed innymi; -1 gdy IPC usunięto */
+int ipc_take_seat(const ipc_t *ipc, direction_t direction, int people, bool bike, bool vip);
 
 /* Zajmuje wejście, zwykły pasażer przepuszcza VIP-y; -1 gdy IPC usunięto */
 int ipc_take_entrance(const ipc_t *ipc, int entrance, bool vip);

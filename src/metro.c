@@ -199,11 +199,12 @@ int main(int argc, char *argv[])
 
     resolve_bin_dir(argv[0]);
     log_init(LOG_MAIN_FILE, "metro", COLOR_NONE);
-    log_msg("start: P=%d R=%d N=%d T=%ds A=%d-%ds B=%d-%ds K=%d M=%d ziarno=%u rowery=%d%% VIP=%d‰ "
+    log_msg("start: P=%d R=%d N=%d T=%ds A=%d-%ds B=%d-%ds K=%d M=%d ziarno=%u rowery=%d%% VIP=%d‰ dzieci=%d%% "
             "(miejsca dla pasażerów w limicie procesów: %d)",
             params.capacity, params.bikes, params.trains, params.stop_time, params.trip_a.min,
             params.trip_a.max, params.trip_b.min, params.trip_b.max, params.cashiers,
-            params.passengers, params.seed, params.bike_percent, params.vip_permille, params.passenger_slots);
+            params.passengers, params.seed, params.bike_percent, params.vip_permille, params.child_percent,
+            params.passenger_slots);
 
     ipc_create(&ipc);
     error_set_cleanup(cleanup_ipc);
@@ -244,14 +245,17 @@ int main(int argc, char *argv[])
         }
     }
     if (failed == 0 && stop_signal == 0) {
-        char total[16], slots[16], bike_percent[16], vip_permille[16];
+        char total[16], slots[16], bike_percent[16], vip_permille[16], child_percent[16];
 
         snprintf(total, sizeof(total), "%d", params.passengers);
         snprintf(slots, sizeof(slots), "%d", params.passenger_slots);
         /* Przy R = 0 rower nigdy by nie wsiadł, więc nikt z nim nie przychodzi */
         snprintf(bike_percent, sizeof(bike_percent), "%d", params.bikes > 0 ? params.bike_percent : 0);
         snprintf(vip_permille, sizeof(vip_permille), "%d", params.vip_permille);
-        generator = spawn("generator", (char *const[]){total, slots, seed, bike_percent, vip_permille, NULL});
+        /* Opiekun z dzieckiem potrzebuje dwóch miejsc w jednym pociągu */
+        snprintf(child_percent, sizeof(child_percent), "%d", params.capacity > 1 ? params.child_percent : 0);
+        generator = spawn("generator", (char *const[]){total, slots, seed, bike_percent, vip_permille,
+                                                       child_percent, NULL});
         if (generator > 0) children++;
         else failed++;
     }

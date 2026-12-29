@@ -25,6 +25,9 @@ BINS        := $(PROGRAMS:%=$(BIN_DIR)/%)
 
 all: $(BINS)
 
+# Wątek dziecka jest potrzebny tylko pasażerowi
+$(BIN_DIR)/pasazer: $(OBJ_DIR)/dziecko.o
+
 $(BIN_DIR)/%: $(OBJ_DIR)/%.o $(COMMON_OBJS) | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
 

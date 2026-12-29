@@ -29,6 +29,7 @@ typedef struct {
     unsigned int seed;   /* ziarno losowania */
     int bike_percent;    /* udział pasażerów z rowerem [%] */
     int vip_permille;    /* udział VIP-ów [‰] */
+    int child_percent;   /* udział dorosłych z dzieckiem [%] */
     int passenger_slots; /* ilu pasażerów może istnieć jednocześnie (limit procesów) */
 } params_t;
 

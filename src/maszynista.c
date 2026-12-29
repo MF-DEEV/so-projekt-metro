@@ -7,6 +7,7 @@
 
 #include <errno.h>
 #include <limits.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <sys/msg.h>
 #include <time.h>
@@ -45,21 +46,25 @@ static int check_ticket(const ipc_t *ipc, const train_t *train, const train_requ
 {
     station_t *st = ipc->station;
     train_reply_t reply = { .mtype = req->pid, .result = BOARD_OK, .train_id = train->id };
+    const int people = req->child_tid > 0 ? 2 : 1;
+    char child[48] = "";
+
+    if (people == 2) snprintf(child, sizeof(child), " z dzieckiem TID %d", (int)req->child_tid);
     if (ipc_sem_take(ipc, SEM_STATE) == -1) return -1;
     if (st->closed) {
         reply.result = BOARD_CLOSED;
     } else if (req->ticket < 1 || req->ticket > st->last_ticket || req->direction != train->direction) {
         reply.result = BOARD_BAD_TICKET;
-    } else if (st->passengers >= train->capacity || (req->bike && st->bikes >= train->bikes)) {
+    } else if (st->passengers + people > train->capacity || (req->bike && st->bikes >= train->bikes)) {
         reply.result = BOARD_FULL;
     } else {
-        st->passengers++;
+        st->passengers += people;
         if (req->bike) st->bikes++;
     }
     /* Wpis pod mutexem: w logu nikt nie wsiada po zamknięciu dworca */
     if (reply.result == BOARD_OK)
-        log_msg("pociąg %d: wsiada pasażer %d%s%s wejściem %d, bilet nr %d (pasażerowie %d/%d, rowery %d/%d)",
-                train->id, (int)req->pid, req->mtype == TRAIN_MSG_VIP ? " (VIP)" : "",
+        log_msg("pociąg %d: wsiada pasażer %d%s%s%s wejściem %d, bilet nr %d (pasażerowie %d/%d, rowery %d/%d)",
+                train->id, (int)req->pid, req->mtype == TRAIN_MSG_VIP ? " (VIP)" : "", child,
                 req->bike ? " z rowerem" : "", req->entrance + 1,
                 req->ticket, st->passengers, train->capacity, st->bikes, train->bikes);
     else

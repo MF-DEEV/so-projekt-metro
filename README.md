@@ -45,9 +45,10 @@ Uruchomienie z własnymi parametrami:
 | `-s` | ziarno generatora liczb losowych (powtarzalne przebiegi) | czas systemowy |
 | `-r` | udział pasażerów z rowerem, w procentach | 20 |
 | `-v` | udział VIP-ów, w promilach | 5 |
+| `-d` | udział dorosłych z dzieckiem poniżej 8 lat, w procentach | 10 |
 
 Gdy `-R` nie zostanie podane, a `P < 4`, liczba miejsc na rowery jest równa `P`.
-Przy `-R 0` pasażerowie z rowerami nie przychodzą na stację.
+Przy `-R 0` pasażerowie z rowerami nie przychodzą na stację, a przy `-P 1` nie przychodzą dorośli z dziećmi.
 `./bin/metro -h` wypisuje pomoc. Wszystkie wartości są sprawdzane przed startem. Program sprawdza też, czy łączna liczba
 procesów zmieści się w limicie użytkownika (`ulimit -u`). Jednocześnie działa najwyżej 500 pasażerów,
 żeby ich zgłoszenia zawsze mieściły się w kolejce komunikatów kasy.
@@ -80,7 +81,7 @@ metro (proces startowy)
 | Semafory | wyłączny dostęp do stanu peronu, trzy wejścia do pociągu (po jednej osobie), jeden pociąg na peronie, wolne miejsca dla pasażerów i rowerów (osobno dla każdego kierunku), pierwszeństwo VIP-ów (zwykły pasażer czeka, aż licznik VIP-ów spadnie do zera), licznik biletów czekających na kontrolę, na którym maszynista czeka najwyżej do odjazdu (`semtimedop`), ogłoszenie kierunku przez zawiadowcę przed wjazdem pociągu |
 | Kolejki komunikatów | zakup biletu w kasie (odpowiedź z typem = PID pasażera, polecenie końca dla kas odbierane dopiero po wszystkich zgłoszeniach); kontrola biletu przez maszynistę (w obu kolejkach VIP-y są obsługiwane najpierw dzięki niższemu typowi komunikatu) |
 | Sygnały | `SIGRTMIN` (maszynista prosi zawiadowcę o ogłoszenie pociągu), `SIGUSR1`, `SIGUSR2` (polecenia zawiadowcy), `SIGINT`/`SIGTERM` (zakończenie), `SIGCHLD` (sprzątanie procesów potomnych) |
-| Wątki | dziecko pod opieką dorosłego |
+| Wątki | dziecko pod opieką dorosłego, zgrane z opiekunem przez mutex i zmienną warunkową |
 | Pliki | logi przebiegu symulacji w katalogu `logs/`, rejestr wchodzących osób w `logs/kasa.log` |
 
 Program nie czeka aktywnie: procesy blokują się na semaforach, kolejkach komunikatów
@@ -106,7 +107,7 @@ Makefile
 - [x] Wsiadanie przez trzy wejścia, limity P i R
 - [x] Cykl pociągów, czas kursu Ti, zawiadowca ogłasza kierunki A/B
 - [x] VIP-y z pierwszeństwem w kasie i przy wsiadaniu
-- [ ] Dzieci pod opieką
+- [x] Dzieci pod opieką (wątki w procesie opiekuna)
 - [x] Sygnał 1: odjazd niepełnego pociągu
 - [x] Sygnał 2: zamknięcie dworca
 - [ ] Testy

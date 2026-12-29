@@ -30,7 +30,7 @@ void params_usage(const char *prog)
     fprintf(stderr,
             "Użycie: %s [-P pojemność] [-R rowery] [-N pociągi] [-T postój_s]\n"
             "          [-A min-max] [-B min-max] [-K kasy] [-M pasażerowie] [-s ziarno]\n"
-            "          [-r rowery_%%] [-v vip_promile]\n"
+            "          [-r rowery_%%] [-v vip_promile] [-d dzieci_%%]\n"
             "  -P  pojemność pociągu, 1-%d (domyślnie 20)\n"
             "  -R  miejsca na rowery, 0-P (domyślnie 4)\n"
             "  -N  liczba pociągów, 1-%d (domyślnie 3)\n"
@@ -42,6 +42,7 @@ void params_usage(const char *prog)
             "  -s  ziarno losowania, 0-%d (domyślnie czas systemowy)\n"
             "  -r  udział pasażerów z rowerem w procentach, 0-100 (domyślnie 20)\n"
             "  -v  udział VIP-ów w promilach, 0-1000 (domyślnie 5, czyli 0,5%%)\n"
+            "  -d  udział dorosłych z dzieckiem do lat 8 w procentach, 0-100 (domyślnie 10)\n"
             "Bez -R przy P < 4 liczba miejsc na rowery jest równa P.\n",
             prog, MAX_CAPACITY, PARAM_MAX_TRAINS, MAX_SECONDS, MAX_SECONDS, MAX_SECONDS, PARAM_MAX_CASHIERS,
             MAX_PASSENGERS, INT_MAX);
@@ -184,11 +185,12 @@ int params_parse(int argc, char *argv[], params_t *out)
         .seed = (unsigned int)time(NULL),
         .bike_percent = 20,
         .vip_permille = 5,
+        .child_percent = 10,
         .passenger_slots = 0,
     };
 
     opterr = 0;   /* komunikaty o błędnych opcjach wypisujemy sami */
-    while ((opt = getopt(argc, argv, "P:R:N:T:A:B:K:M:s:r:v:h")) != -1) {
+    while ((opt = getopt(argc, argv, "P:R:N:T:A:B:K:M:s:r:v:d:h")) != -1) {
         int rc = 0;
         int seed;
 
@@ -207,11 +209,12 @@ int params_parse(int argc, char *argv[], params_t *out)
             break;
         case 'r': rc = parse_int(optarg, "-r (udział rowerów)", 0, 100, &out->bike_percent); break;
         case 'v': rc = parse_int(optarg, "-v (udział VIP-ów)", 0, 1000, &out->vip_permille); break;
+        case 'd': rc = parse_int(optarg, "-d (udział dzieci)", 0, 100, &out->child_percent); break;
         case 'h':
             params_usage(argv[0]);
             return PARAMS_HELP;
         default:
-            if (optopt != 0 && strchr("PRNTABKMsrv", optopt) != NULL)
+            if (optopt != 0 && strchr("PRNTABKMsrvd", optopt) != NULL)
                 error_message(ERR_WARN, "opcja -%c wymaga wartości", optopt);
             else
                 error_message(ERR_WARN, "nieznana opcja -%c", optopt);

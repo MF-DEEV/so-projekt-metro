@@ -232,7 +232,7 @@ static int sem_op_all(const ipc_t *ipc, struct sembuf *ops, size_t count, const 
     return 0;
 }
 
-int ipc_take_seat(const ipc_t *ipc, direction_t direction, bool bike, bool vip)
+int ipc_take_seat(const ipc_t *ipc, direction_t direction, int people, bool bike, bool vip)
 {
     const unsigned short seats = (unsigned short)(SEM_SEATS + direction);
     const unsigned short bikes = (unsigned short)(SEM_BIKES + direction);
@@ -240,12 +240,12 @@ int ipc_take_seat(const ipc_t *ipc, direction_t direction, bool bike, bool vip)
     /* Zwykły pasażer rusza dopiero, gdy żaden VIP nie czeka (operacja 0) */
     struct sembuf normal[] = {
         { .sem_num = vip_wait, .sem_op = 0 },
-        { .sem_num = seats, .sem_op = -1 },
+        { .sem_num = seats, .sem_op = (short)-people },
         { .sem_num = bikes, .sem_op = -1 },
     };
     /* VIP z miejscem od razu dostaje też pierwszeństwo przy wejściu */
     struct sembuf priority[] = {
-        { .sem_num = seats, .sem_op = -1 },
+        { .sem_num = seats, .sem_op = (short)-people },
         { .sem_num = vip_wait, .sem_op = -1, .sem_flg = SEM_UNDO },
         { .sem_num = SEM_VIP_ENTRY, .sem_op = 1, .sem_flg = SEM_UNDO },
         { .sem_num = bikes, .sem_op = -1 },

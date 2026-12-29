@@ -67,6 +67,7 @@ symulacji (logi) zapisać w pliku (plikach) tekstowym.
 7. **Dziecko poniżej 8 lat** jest wątkiem w procesie opiekuna. Dorosły kupuje bilet także dla
    dziecka. Dziecko i opiekun wchodzą tym samym wejściem i wsiadają razem albo wcale (gdy
    w pociągu zostało tylko jedno wolne miejsce, oboje czekają na kolejny pociąg).
+   Opiekun ma ukończone 18 lat i podróżuje z bagażem podręcznym (bez roweru).
 8. **Bilet** zawiera kierunek i identyfikator nadany przez kasę. Maszynista sprawdza bilet przy
    wejściu; pasażer bez ważnego biletu na dany kierunek nie wsiada.
 9. **Limit procesów.** Generator pilnuje, by jednocześnie istniało tylko tylu pasażerów, ilu
@@ -96,9 +97,10 @@ symulacji (logi) zapisać w pliku (plikach) tekstowym.
 | s | ziarno generatora liczb losowych | 0-2147483647 |
 | r | udział pasażerów z rowerem (%) | 0-100 |
 | v | udział VIP-ów (‰) | 0-1000 |
+| d | udział dorosłych z dzieckiem poniżej 8 lat (%) | 0-100 |
 
 Gdy R nie zostanie podane, a P < 4, liczba miejsc na rowery jest równa P.
-Przy R = 0 pasażerowie z rowerami nie przychodzą na stację.
+Przy R = 0 pasażerowie z rowerami nie przychodzą na stację, a przy P = 1 nie przychodzą dorośli z dziećmi.
 Niepoprawne wartości powodują wyświetlenie komunikatu i zakończenie programu przed utworzeniem
 jakichkolwiek procesów i struktur IPC.
 
