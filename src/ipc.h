@@ -38,6 +38,7 @@ typedef struct {
     int passengers;                 /* pasażerowie w pociągu (limit P) */
     int bikes;                      /* rowery w pociągu (limit R) */
     int queue_len[ENTRANCES];       /* liczba osób czekających przy każdym wejściu */
+    bool depart_now;                /* polecenie odjazdu bez czekania na koniec T (sygnał 1) */
     bool closed;                    /* dworzec zamknięty (sygnał 2) */
     pid_t dispatcher_pid;           /* PID zawiadowcy, cel poleceń kill */
     int last_ticket;                /* numer ostatniego biletu wydanego przez kasy */

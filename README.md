@@ -104,6 +104,7 @@ Makefile
 - [x] Wsiadanie przez trzy wejścia, limity P i R
 - [x] Cykl pociągów, czas kursu Ti, zawiadowca ogłasza kierunki A/B
 - [ ] VIP-y, dzieci pod opieką
-- [ ] Sygnały 1 i 2, łagodne zamknięcie
+- [x] Sygnał 1: odjazd niepełnego pociągu
+- [ ] Sygnał 2: zamknięcie dworca
 - [ ] Testy
 - [ ] Raport

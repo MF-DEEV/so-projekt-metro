@@ -111,6 +111,7 @@ static int open_train(const ipc_t *ipc, const train_t *train)
     st->direction = train->direction;
     st->passengers = 0;
     st->bikes = 0;
+    st->depart_now = false;
     st->train_present = true;
     ipc_sem_post(ipc, SEM_STATE);
 
@@ -120,7 +121,20 @@ static int open_train(const ipc_t *ipc, const train_t *train)
     return 0;
 }
 
-/* Wpuszcza pasażerów przez czas T; -1 gdy IPC zniknęło */
+/* Sprawdza, czy pociąg ma odjechać przed upływem T; -1 gdy IPC zniknęło */
+static int should_depart(const ipc_t *ipc)
+{
+    const station_t *st = ipc->station;
+    int depart;
+
+    if (ipc_sem_take(ipc, SEM_STATE) == -1) return -1;
+    /* Gdy nie ma już pasażerów, pusty pociąg nie czeka do końca postoju */
+    depart = st->depart_now || (st->finished && st->passengers == 0);
+    ipc_sem_post(ipc, SEM_STATE);
+    return depart;
+}
+
+/* Wpuszcza pasażerów przez czas T albo do polecenia odjazdu; -1 gdy IPC zniknęło */
 static int board(const ipc_t *ipc, const train_t *train)
 {
     struct timespec deadline;
@@ -129,7 +143,11 @@ static int board(const ipc_t *ipc, const train_t *train)
     deadline.tv_sec += train->stop_time;
     for (;;) {
         if (ipc_sem_take_until(ipc, SEM_TICKETS, &deadline) == 0) {
+            int depart;
+
             if (serve_one(ipc, train) == -1) return -1;
+            depart = should_depart(ipc);
+            if (depart != 0) return depart == 1 ? 0 : -1;
         } else if (errno == EAGAIN) {
             return 0;
         } else if (errno != EINTR) {
@@ -138,14 +156,16 @@ static int board(const ipc_t *ipc, const train_t *train)
     }
 }
 
-/* Zamyka wsiadanie, opróżnia wejścia i odjeżdża; -1 gdy IPC zniknęło */
+/* Zamyka wsiadanie i odjeżdża; 1 = pusty pociąg kończy pracę bez kursu, -1 gdy IPC zniknęło */
 static int depart(const ipc_t *ipc, const train_t *train, int *passengers)
 {
     station_t *st = ipc->station;
     int served;
+    bool last;
 
     if (ipc_sem_take(ipc, SEM_STATE) == -1) return -1;
     st->train_present = false;
+    last = st->finished;
     ipc_sem_post(ipc, SEM_STATE);
     ipc_sem_set(ipc, SEM_SEATS + train->direction, 0);
     ipc_sem_set(ipc, SEM_BIKES + train->direction, 0);
@@ -157,11 +177,15 @@ static int depart(const ipc_t *ipc, const train_t *train, int *passengers)
 
     for (int i = 0; i < ENTRANCES; i++)
         if (ipc_sem_take(ipc, SEM_ENTRANCE + i) == -1) return -1;
-    log_msg("pociąg %d: odjazd w kierunku %c, pasażerowie %d/%d, rowery %d/%d, wejścia puste",
-            train->id, 'A' + train->direction, st->passengers, train->capacity, st->bikes, train->bikes);
     *passengers = st->passengers;
+    last = last && *passengers == 0;
+    if (last)
+        log_msg("pociąg %d: pusty, nie ma już kogo wieźć, zjeżdża z peronu", train->id);
+    else
+        log_msg("pociąg %d: odjazd w kierunku %c, pasażerowie %d/%d, rowery %d/%d, wejścia puste", train->id,
+                'A' + train->direction, *passengers, train->capacity, st->bikes, train->bikes);
     for (int i = 0; i < ENTRANCES; i++) ipc_sem_post(ipc, SEM_ENTRANCE + i);
-    return 0;
+    return last ? 1 : 0;
 }
 
 /* Kurs do celu i z powrotem: losowy czas Ti z zakresu dla kierunku */

@@ -109,6 +109,7 @@ static void finish_trains(void)
 {
     if (ipc_sem_take(&ipc, SEM_STATE) == -1) return;
     ipc.station->finished = true;
+    if (ipc.station->train_present) ipc_sem_post(&ipc, SEM_TICKETS);   /* budzi maszynistę na peronie */
     ipc_sem_post(&ipc, SEM_STATE);
 }
 

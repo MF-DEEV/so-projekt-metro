@@ -1,4 +1,4 @@
-/* zawiadowca.c - ogłasza kierunek pociągu bezpośrednio przed jego wjazdem na peron */
+/* zawiadowca.c - ogłasza kierunek pociągu przed wjazdem, przyjmuje polecenie odjazdu (SIGUSR1) */
 #include "common.h"
 #include "errors.h"
 #include "ipc.h"
@@ -14,6 +14,7 @@ static void block_signals(sigset_t *set)
 {
     CHECK(sigemptyset(set), "sigemptyset");
     CHECK(sigaddset(set, SIG_PLATFORM), "sigaddset");
+    CHECK(sigaddset(set, SIGUSR1), "sigaddset");
     CHECK(sigprocmask(SIG_BLOCK, set, NULL), "sigprocmask");
 }
 
@@ -49,6 +50,22 @@ static bool check_platform(const ipc_t *ipc)
     return !done;
 }
 
+/* Sygnał 1: pociąg stojący na stacji odjeżdża od razu, nawet niepełny */
+static void order_departure(const ipc_t *ipc)
+{
+    station_t *st = ipc->station;
+
+    if (ipc_sem_take(ipc, SEM_STATE) == -1) return;
+    if (st->train_present) {
+        log_msg("sygnał 1: pociąg %d ma odjechać od razu", st->train_id);
+        st->depart_now = true;
+        ipc_sem_post(ipc, SEM_TICKETS);   /* budzi maszynistę czekającego na bilety */
+    } else {
+        log_msg("sygnał 1: na stacji nie ma pociągu, polecenie pominięte");
+    }
+    ipc_sem_post(ipc, SEM_STATE);
+}
+
 int main(void)
 {
     ipc_t ipc;
@@ -57,11 +74,14 @@ int main(void)
     log_init(LOG_MAIN_FILE, "zawiadowca", COLOR_YELLOW);
     block_signals(&signals);
     ipc_attach(&ipc);
-    log_msg("start");
+    log_msg("start, polecenie odjazdu: kill -USR1 %d", (int)getpid());
 
     if (register_dispatcher(&ipc) == 0) {
         while (check_platform(&ipc)) {
-            if (sigwaitinfo(&signals, NULL) == -1 && errno != EINTR) error_report(ERR_FATAL, "sigwaitinfo");
+            int sig = sigwaitinfo(&signals, NULL);
+
+            if (sig == -1 && errno != EINTR) error_report(ERR_FATAL, "sigwaitinfo");
+            if (sig == SIGUSR1) order_departure(&ipc);
         }
     }
 
