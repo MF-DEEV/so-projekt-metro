@@ -16,9 +16,6 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-/* Katalog z programami ról */
-static char bin_dir[PATH_MAX];
-
 /* Struktury IPC (globalne dla cleanup_ipc) */
 static ipc_t ipc = { .shm_id = -1, .sem_id = -1, .kasa_q = -1, .train_q = -1, .station = NULL };
 
@@ -130,22 +127,6 @@ static bool is_train(const pid_t *trains, int count, pid_t pid)
     return false;
 }
 
-/* Ustala katalog programów */
-static void resolve_bin_dir(const char *argv0)
-{
-    ssize_t len = readlink("/proc/self/exe", bin_dir, sizeof(bin_dir) - 1);
-    char *slash;
-
-    if (len == -1) {
-        snprintf(bin_dir, sizeof(bin_dir), "%s", argv0);
-    } else {
-        bin_dir[len] = '\0';
-    }
-    slash = strrchr(bin_dir, '/');
-    if (slash != NULL) *slash = '\0';
-    else snprintf(bin_dir, sizeof(bin_dir), ".");
-}
-
 /* fork+exec roli; zwraca PID albo -1 */
 static pid_t spawn(const char *program, char *const args[])
 {
@@ -154,7 +135,7 @@ static pid_t spawn(const char *program, char *const args[])
     int argc = 0;
     pid_t pid;
 
-    snprintf(path, sizeof(path), "%s/%s", bin_dir, program);
+    program_path(program, path, sizeof(path));
     argv[argc++] = (char *)program;
     for (int i = 0; args != NULL && args[i] != NULL && argc < 15; i++) argv[argc++] = args[i];
     argv[argc] = NULL;
@@ -197,7 +178,6 @@ int main(int argc, char *argv[])
     default: return EXIT_FAILURE;
     }
 
-    resolve_bin_dir(argv[0]);
     log_init(LOG_MAIN_FILE, "metro", COLOR_NONE);
     log_msg("start: P=%d R=%d N=%d T=%ds A=%d-%ds B=%d-%ds K=%d M=%d ziarno=%u rowery=%d%% VIP=%d‰ dzieci=%d%% "
             "(miejsca dla pasażerów w limicie procesów: %d)",

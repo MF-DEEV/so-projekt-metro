@@ -57,7 +57,11 @@ static void format_time(char *buf, size_t size)
         snprintf(buf, size, "--:--:--.---");
         return;
     }
-    localtime_r(&ts.tv_sec, &tm);
+    if (localtime_r(&ts.tv_sec, &tm) == NULL) {
+        error_report(ERR_WARN, "localtime_r");
+        snprintf(buf, size, "--:--:--.---");
+        return;
+    }
     snprintf(buf, size, "%02d:%02d:%02d.%03d", tm.tm_hour % 24, tm.tm_min % 60, tm.tm_sec % 61,
              (int)(ts.tv_nsec / 1000000L) % 1000);
 }

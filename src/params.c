@@ -111,7 +111,10 @@ static int count_user_tasks(void)
     int total = 0;
 
     dir = opendir("/proc");
-    if (dir == NULL) return -1;
+    if (dir == NULL) {
+        error_report(ERR_WARN, "opendir /proc");
+        return -1;
+    }
 
     while ((entry = readdir(dir)) != NULL) {
         char path[300];
