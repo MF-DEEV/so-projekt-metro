@@ -127,12 +127,21 @@ static bool is_train(const pid_t *trains, int count, pid_t pid)
     return false;
 }
 
+/* Potomek: domyślna obsługa sygnałów przed exec, inaczej handler rodzica by je połknął */
+static void reset_stop_signals(const sigset_t *mask)
+{
+    if (signal(SIGINT, SIG_DFL) == SIG_ERR) error_report(ERR_WARN, "signal SIGINT");
+    if (signal(SIGTERM, SIG_DFL) == SIG_ERR) error_report(ERR_WARN, "signal SIGTERM");
+    if (sigprocmask(SIG_SETMASK, mask, NULL) == -1) error_report(ERR_WARN, "sigprocmask");
+}
+
 /* fork+exec roli; zwraca PID albo -1 */
 static pid_t spawn(const char *program, char *const args[])
 {
     char path[PATH_MAX + 64];
     char *argv[16];
     int argc = 0;
+    sigset_t block, old;
     pid_t pid;
 
     program_path(program, path, sizeof(path));
@@ -140,20 +149,27 @@ static pid_t spawn(const char *program, char *const args[])
     for (int i = 0; args != NULL && args[i] != NULL && argc < 15; i++) argv[argc++] = args[i];
     argv[argc] = NULL;
 
+    /* Sygnał czeka, aż rodzic zapisze PID, a potomek przywróci domyślną obsługę */
+    CHECK(sigemptyset(&block), "sigemptyset");
+    CHECK(sigaddset(&block, SIGINT), "sigaddset");
+    CHECK(sigaddset(&block, SIGTERM), "sigaddset");
+    CHECK(sigprocmask(SIG_BLOCK, &block, &old), "sigprocmask");
+
     pid = fork();
-    if (pid == -1) {
-        error_report(ERR_WARN, "fork");
-        return -1;
-    }
     if (pid == 0) {
         error_set_cleanup(NULL);   /* dziecko nie sprząta zasobów rodzica */
+        reset_stop_signals(&old);
         execv(path, argv);
         error_report(ERR_WARN, path);   /* exec wraca tylko przy błędzie */
         _exit(EXIT_FAILURE);
     }
-    remember_child(pid);
-    /* sygnał między fork() a zapisem PID */
-    if (stop_signal != 0) kill(pid, SIGTERM);
+    if (pid == -1) error_report(ERR_WARN, "fork");
+    if (pid > 0) {
+        remember_child(pid);
+        /* sygnał, który przyszedł jeszcze przed fork() */
+        if (stop_signal != 0 && kill(pid, SIGTERM) == -1) error_report(ERR_WARN, "kill");
+    }
+    CHECK(sigprocmask(SIG_SETMASK, &old, NULL), "sigprocmask");
     return pid;
 }
 
@@ -186,9 +202,10 @@ int main(int argc, char *argv[])
             params.passengers, params.seed, params.bike_percent, params.vip_permille, params.child_percent,
             params.passenger_slots);
 
+    /* Handlery przed IPC: sygnał w trakcie tworzenia nie zostawi struktur w systemie */
+    install_stop_handlers();
     ipc_create(&ipc);
     error_set_cleanup(cleanup_ipc);
-    install_stop_handlers();
     log_msg("struktury IPC utworzone: shm=%d sem=%d kolejki=%d,%d", ipc.shm_id, ipc.sem_id,
             ipc.kasa_q, ipc.train_q);
 
